@@ -21,10 +21,10 @@ https://github.com/BluesManXin/DuckGameRebuilt-Android
   - `JOIN IP`：输入 `IP:PORT` 直接加入（自动补 `:1337`）
   - `OFFLINE / LOCAL`：不开网络，本地大厅
   - 显示本机 Wi-Fi IP，方便别人加入
-- **双虚拟摇杆 + P1/P2 动作键**
-  - P1 摇杆 / P1 动作键 / P1 `RAG` 布娃娃
-  - P2 摇杆 / P2 动作键 / P2 `R` / `P2 START` 加入
-  - 实机确认 `P2 START` 后 Player 2 成功进大厅
+- **手机单手虚拟控件**
+  - 左下摇杆 + 右下菱形动作键（跳 / 射 / 抓 / 叫）
+  - `RAG` 布娃娃键叠在菱形左上角，`MENU` 居中置顶
+  - 只做单人操作；P2 用外接手柄或键盘加入
 - **按键编辑模式**
   - `EDIT` 进入，拖动位置，`+/-` 改大小
   - `DONE` 保存，重启后保留；`RESET` 恢复默认
@@ -239,23 +239,18 @@ Android 不允许侧载应用静默安装，所以最后一步必须由用户点
 
 | 控件 | 映射 | 用途 |
 |---|---|---|
-| P1 摇杆 | `WASD` | Player 1 移动；菜单选光标 |
-| P1 JUMP | `Space` | 跳；菜单确认 |
-| P1 SHOOT / GRAB / QUACK | `H` / `G` / `E` | 射击 / 抓取 / 叫 |
-| P1 RAG | `F` | 布娃娃模式 |
-| P2 摇杆 | 方向键 | Player 2 移动 |
-| P2 J / S / G / Q | `RightCtrl` / `'` / `;` / `P` | Player 2 跳 / 射 / 抓 / 叫 |
-| P2 R | `O` | Player 2 布娃娃 |
-| P2 START | `=` | Player 2 加入 / 暂停 |
+| 摇杆 | `WASD` | Player 1 移动；菜单选光标 |
+| JUMP | `Space` | 跳；菜单确认 |
+| SHOOT / GRAB / QUACK | `H` / `G` / `E` | 射击 / 抓取 / 叫 |
+| RAG | `F` | 布娃娃模式 |
 | MENU | `Esc` | 打开/关闭多人菜单 |
 | EDIT | — | 编辑布局 |
 
 摇杆用 **八方向量化 + 径向死区**：斜着推时同时发送两个轴（例如 `W+D`），
 不会因为某个分量略小就只剩一个方向。死区 0.15。
 
-P2 按键默认在 P1 那一排上方，实机已确认 `P2 START` 后 Player 2 能进大厅：
-
-![P2 加入](../build/redmi-p2join.png)
+布局按单手操作排：摇杆在左下，动作键在右下菱形，拇指不用跨屏。
+控件尺寸随屏幕短边缩放（0.72~1.45 倍），异形屏下按安全区避让。
 
 ### 编辑布局
 
@@ -397,8 +392,7 @@ lanjoin 192.168.1.6:1337
   - SDL3 Activity、资源解包、多播锁
   - 启动模式路由；OTG 设备监听与自动隐藏
 - [android/VirtualControls.cs](VirtualControls.cs)
-  - P1/P2 双摇杆和动作键
-  - 编辑模式、布局持久化、SDL 键盘事件注入
+  - 单手摇杆 + 菱形动作键；编辑模式、布局持久化、SDL 键盘事件注入
 - [DuckGame/src/MonoTime/Render/Graphics.cs](../DuckGame/src/MonoTime/Render/Graphics.cs)
   - Android 16:9 letterbox viewport
 - [DuckGame/src/MonoTime/MonoMain.cs](../DuckGame/src/MonoTime/MonoMain.cs)
@@ -409,7 +403,7 @@ lanjoin 192.168.1.6:1337
 ## 已知问题 / 下一步
 
 - OTG 检测/多人手柄尚未用真实扩展坞/手柄回归
-- P2 没有单独的 `SELECT` 键（P2 菜单确认仍用 P1）；本地合作游玩键已齐
+- 触控只覆盖单人；P2 需外接手柄或键盘加入，触控没有 P2 控件
 - 标题菜单仍被跳过（默认直接进大厅）；标题电视 RenderTarget 黑屏
 - Steam 大厅、创意工坊、Mod、Discord RPC、TTS 已禁用
 - 未做 32 位 ARM；未按 Android 16 的 16 KB page size 重新链接
@@ -418,8 +412,7 @@ lanjoin 192.168.1.6:1337
 下一步：
 
 1. 用真实 OTG 扩展坞 + 2~4 个手柄做本地合作回归
-2. 补 P2 `SELECT` / 菜单确认
-3. 修标题 RenderTarget，恢复完整主菜单
-4. release 签名 + 16 KB page size
+2. 修标题 RenderTarget，恢复完整主菜单
+3. release 签名 + 16 KB page size
 
 > 素材与代码版权归 Duck Game 原作者及 DGR 贡献者；公开分发前请确认授权。

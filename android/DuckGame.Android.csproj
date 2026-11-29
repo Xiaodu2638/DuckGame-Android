@@ -107,4 +107,20 @@
     <EmbeddedResource Include="..\DuckGame\Resources\version.txt" LogicalName="version.txt" />
     <EmbeddedResource Include="..\DuckGame\Resources\SlnPath.txt" LogicalName="SlnPath.txt" />
   </ItemGroup>
+
+  <!--
+    version.txt is gitignored: the PC build writes it with git describe, so a
+    fresh clone has nothing to embed and the compile fails with CS1566. Generate
+    it here so a clone builds without a manual step. It only runs when missing,
+    so a local file you wrote yourself is left alone.
+  -->
+  <PropertyGroup>
+    <VersionFile>$(MSBuildThisFileDirectory)../DuckGame/Resources/version.txt</VersionFile>
+  </PropertyGroup>
+
+  <Target Name="GenerateVersionFile" BeforeTargets="PrepareResources">
+    <Exec Command="git describe --always --dirty --abbrev=40 &gt; &quot;$(VersionFile)&quot; || echo unknown &gt; &quot;$(VersionFile)&quot;"
+          Condition="!Exists('$(VersionFile)')"
+          ContinueOnError="true" />
+  </Target>
 </Project>

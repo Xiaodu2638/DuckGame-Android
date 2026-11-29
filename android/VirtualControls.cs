@@ -140,6 +140,7 @@ namespace DuckGame.Android
     {
         private const string PrefsName = "duckgame_controls";
         private const string KeyPrefix = "control_";
+        private const string PrefsP2Expanded = "p2_expanded";
 
         private sealed class Control
         {
@@ -151,6 +152,13 @@ namespace DuckGame.Android
             public float CX;
             public float CY;
             public float Scale = 1f;
+
+            /// <summary>
+            /// Hidden controls keep their slot in the list so the input code can
+            /// still resolve them by id, but they are neither drawn nor hit
+            /// tested. Used for the collapsed P2 group in solo play.
+            /// </summary>
+            public bool Hidden;
 
             public RectF Bounds
             {
@@ -184,6 +192,7 @@ namespace DuckGame.Android
 
         private bool _layoutLoaded;
         private bool _editMode;
+        private bool _p2Expanded;
         private Control _selected;
         private Control _dragging;
         private int _dragPointer = -1;
@@ -246,50 +255,245 @@ namespace DuckGame.Android
             base.OnSizeChanged(w, h, oldw, oldh);
             if (!_layoutLoaded)
             {
+                _p2Expanded = _prefs.GetBoolean(PrefsP2Expanded, false);
                 BuildDefaultLayout();
                 LoadLayout();
                 _layoutLoaded = true;
+            }
+            else if (oldw != w || oldh != h)
+            {
+                // Safe band and UiScale are derived from Width/Height, so a
+                // window resize (split screen, foldable, freeform, display size
+                // change) has to rebuild the layout. Clamping alone would leave
+                // stale absolute coordinates projected against the old band.
+                BuildDefaultLayout();
+                LoadLayout();
             }
             ClampAll();
             UpdateToolbarLayout();
         }
 
+        /// <summary>
+        /// The centered 16:9 play band. The renderer letterboxes in <em>both</em>
+        /// axes (see Graphics.cs: it fits the 16:9 viewport inside the window),
+        /// so a 16:10 tablet gets top/bottom bars and a wider-than-16:9 screen
+        /// gets side bars. Controls are laid out inside this rect, never the raw
+        /// window, otherwise they drift into the bars and feel detached.
+        /// </summary>
+        private float SafeLeft
+        {
+            get
+            {
+                float wide = Height * (16f / 9f);
+                return wide >= Width ? 0f : (Width - wide) / 2f;
+            }
+        }
+
+        private float SafeTop
+        {
+            get
+            {
+                float tall = Width * (9f / 16f);
+                return tall >= Height ? 0f : (Height - tall) / 2f;
+            }
+        }
+
+        private float SafeRight => Width - SafeLeft;
+
+        private float SafeBottom => Height - SafeTop;
+
+        private float SafeWidth => SafeRight - SafeLeft;
+
+        private float SafeHeight => SafeBottom - SafeTop;
+
+        /// <summary>
+        /// Scales control sizing from the short edge so a small phone does not
+        /// end up with overlapping hit targets while a tablet does not end up
+        /// with a tiny strip of buttons. Sizes are expressed in dp, so the raw
+        /// pixel short edge is converted to dp before comparing against the
+        /// 1080dp-ish reference.
+        /// </summary>
+        private float UiScale
+        {
+            get
+            {
+                float shortEdgeDp = Math.Min(Width, Height) / Math.Max(_dp, 0.01f);
+                return Math.Max(0.72f, Math.Min(1.45f, shortEdgeDp / 420f));
+            }
+        }
+
+        /// <summary>
+        /// Builds the layout for the current co-op state. Single-player and
+        /// local co-op need genuinely different arrangements: solo wants the
+        /// action keys under the right thumb, while two players each claim a
+        /// screen half so both thumbs stay on their own side.
+        /// </summary>
         private void BuildDefaultLayout()
         {
             _controls.Clear();
-            float stick = 110f * _dp;
-            float margin = 12f * _dp;
-            float bw = 72f * _dp;
-            float bh = 36f * _dp;
-            float gap = 6f * _dp;
+            if (P2Expanded)
+            {
+                BuildCoopLayout();
+            }
+            else
+            {
+                BuildSoloLayout();
+            }
+            ApplyP2Visibility();
+        }
 
-            AddStick("p1", "P1", margin + stick / 2f + 30f * _dp,
-                Height - 35f * _dp - margin - stick / 2f, stick);
-            AddStick("p2", "P2", Width - margin - stick / 2f - 30f * _dp,
-                Height - 35f * _dp - margin - stick / 2f, stick);
+        private void BuildSoloLayout()
+        {
+            float u = _dp * UiScale;
+            float margin = 12f * u;
+            float pad = 16f * u;
 
-            AddButton("menu", "MENU", Width / 2f, margin + 50f * _dp + bh / 2f, 86f * _dp, bh);
-            float rowY = Height - 35f * _dp - margin - bh / 2f - 45f * _dp;
-            float total = 5f * bw + 4f * gap;
-            float first = Width / 2f - total / 2f + bw / 2f;
-            AddButton("jump", "JUMP", first, rowY, bw, bh);
-            AddButton("shoot", "SHOOT", first + bw + gap, rowY, bw, bh);
-            AddButton("grab", "GRAB", first + 2f * (bw + gap), rowY, bw, bh);
-            AddButton("quack", "QUACK", first + 3f * (bw + gap), rowY, bw, bh);
-            AddButton("ragdoll", "RAG", first + 4f * (bw + gap), rowY, bw, bh);
+            float stick = Math.Min(SafeWidth * 0.26f, 118f * u);
+            float stickR = stick / 2f;
+            AddStick("p1", "P1",
+                SafeLeft + pad + stickR,
+                SafeBottom - pad - stickR,
+                stick);
 
-            float p2bw = 64f * _dp;
-            float p2bh = 34f * _dp;
-            float p2gap = 6f * _dp;
-            float p2total = 6f * p2bw + 5f * p2gap;
-            float p2first = Width / 2f - p2total / 2f + p2bw / 2f;
-            float p2y = rowY - bh / 2f - gap - p2bh / 2f;
-            AddButton("p2jump", "P2 J", p2first, p2y, p2bw, p2bh);
-            AddButton("p2shoot", "P2 S", p2first + p2bw + p2gap, p2y, p2bw, p2bh);
-            AddButton("p2grab", "P2 G", p2first + 2f * (p2bw + p2gap), p2y, p2bw, p2bh);
-            AddButton("p2quack", "P2 Q", p2first + 3f * (p2bw + p2gap), p2y, p2bw, p2bh);
-            AddButton("p2ragdoll", "P2 R", p2first + 4f * (p2bw + p2gap), p2y, p2bw, p2bh);
-            AddButton("p2join", "P2 START", p2first + 5f * (p2bw + p2gap), p2y, p2bw, p2bh);
+            // Action keys form a diamond cluster under the right thumb, the
+            // arrangement every console pad uses: JUMP on top, SHOOT right,
+            // GRAB bottom, QUACK left, RAG on the outer diagonal. A diamond
+            // keeps the five keys mutually clear at every aspect ratio, which a
+            // single arc cannot do — five buttons need more arc length than a
+            // 90-degree quadrant offers.
+            float bw = Math.Min(SafeWidth * 0.11f, 78f * u);
+            float bh = bw * 0.62f;
+            float gap = Math.Min(bw * 1.02f,
+                Math.Min((SafeWidth * 0.45f - bw) / 2f, (SafeHeight * 0.62f - bh) / 2f));
+            gap = Math.Max(gap, bh * 0.9f);
+
+            float ccx = SafeRight - pad - (gap + bw * 0.5f);
+            float ccy = SafeBottom - pad - (gap + bh * 0.5f);
+
+            AddButton("jump", "JUMP", ccx, ccy - gap, bw, bh);
+            AddButton("shoot", "SHOOT", ccx + gap, ccy, bw, bh);
+            AddButton("grab", "GRAB", ccx, ccy + gap, bw, bh);
+            AddButton("quack", "QUACK", ccx - gap, ccy, bw, bh);
+            AddButton("ragdoll", "RAG", ccx - gap, ccy - gap, bw, bh);
+
+            AddButton("menu", "MENU", (SafeLeft + SafeRight) / 2f,
+                margin + 22f * u + bh * 0.5f, 92f * u, bh);
+
+            // Collapsed P2: a single join chip parked top-right, clear of both
+            // the play area and the action arc. The P2 stick still exists in
+            // the model (the input plumbing looks it up by id) but stays
+            // hidden until the co-op layout is built.
+            AddStick("p2", "P2", SafeRight - 0f, (SafeTop + SafeBottom) / 2f, stick);
+            AddButton("p2join", "P2 START",
+                SafeRight - pad - 46f * u,
+                margin + 22f * u + bh * 0.5f,
+                92f * u, bh);
+            AddButton("p2jump", "P2 J", 0f, 0f, bw, bh);
+            AddButton("p2shoot", "P2 S", 0f, 0f, bw, bh);
+            AddButton("p2grab", "P2 G", 0f, 0f, bw, bh);
+            AddButton("p2quack", "P2 Q", 0f, 0f, bw, bh);
+            AddButton("p2ragdoll", "P2 R", 0f, 0f, bw, bh);
+        }
+
+        private void BuildCoopLayout()
+        {
+            float u = _dp * UiScale;
+            float margin = 12f * u;
+            float pad = 16f * u;
+            float halfW = SafeWidth / 2f;
+
+            float stick = Math.Min(halfW * 0.34f, 104f * u);
+            float stickR = stick / 2f;
+            float bw = Math.Min(halfW * 0.20f, 68f * u);
+            float bh = bw * 0.62f;
+            float gap = 6f * u;
+
+            float stickY = SafeBottom - pad - stickR;
+            float stickTop = stickY - stickR;
+            float row1 = stickTop - gap - bh / 2f;
+            float row0 = row1 - bh - gap;
+
+            // Each player owns one half, mirrored around the screen centre: P1's
+            // cluster hugs the left edge of its half and P2's hugs the right
+            // edge of its half. Without the mirror both clusters pile up
+            // against the middleline, out of each thumb's natural reach.
+            for (int player = 1; player <= 2; player++)
+            {
+                bool left = player == 1;
+                float sideLeft = left ? SafeLeft : SafeLeft + halfW;
+                float sideRight = sideLeft + halfW;
+                float cxStick = left
+                    ? sideLeft + pad + stickR
+                    : sideRight - pad - stickR;
+
+                if (left)
+                {
+                    AddStick("p1", "P1", cxStick, stickY, stick);
+                }
+                else
+                {
+                    AddStick("p2", "P2", cxStick, stickY, stick);
+                }
+
+                // Keys sit in a 2x2 block on the outer side of the stick, so
+                // each player's thumb travels between their own stick and keys
+                // without crossing the centreline.
+                float blockX = left
+                    ? Math.Min(sideLeft + pad + stick + gap, sideRight - pad - bw * 1.5f - gap / 2f)
+                    : Math.Max(sideRight - pad - stick - gap, sideLeft + pad + bw * 1.5f + gap / 2f);
+
+                AddButton(left ? "jump" : "p2jump", left ? "JUMP" : "P2 J",
+                    blockX, row0, bw, bh);
+                AddButton(left ? "shoot" : "p2shoot", left ? "SHOOT" : "P2 S",
+                    blockX, row1, bw, bh);
+                AddButton(left ? "grab" : "p2grab", left ? "GRAB" : "P2 G",
+                    blockX + bw + gap, row0, bw, bh);
+                AddButton(left ? "quack" : "p2quack", left ? "QUACK" : "P2 Q",
+                    blockX + bw + gap, row1, bw, bh);
+
+                // RAG sits above the block, on the same outer column.
+                AddButton(left ? "ragdoll" : "p2ragdoll", left ? "RAG" : "P2 R",
+                    blockX, row0 - bh - gap, bw, bh);
+            }
+
+            AddButton("menu", "MENU", (SafeLeft + SafeRight) / 2f,
+                margin + 22f * u + bh * 0.5f, 92f * u, bh);
+            AddButton("p2join", "P2 START",
+                SafeRight - pad - 46f * u,
+                margin + 22f * u + bh * 0.5f,
+                92f * u, bh);
+        }
+
+        /// <summary>
+        /// Whether the local co-op layout is active. Persisted so a player who
+        /// walks away mid-session does not have to toggle it again.
+        /// </summary>
+        private bool P2Expanded
+        {
+            get => _p2Expanded;
+            set
+            {
+                if (_p2Expanded == value)
+                {
+                    return;
+                }
+                _p2Expanded = value;
+                _prefs.Edit().PutBoolean(PrefsP2Expanded, value).Apply();
+            }
+        }
+
+        /// <summary>
+        /// Hides the parts of the P2 group that only make sense once a second
+        /// local player is actually in the lobby. The P2 join chip stays
+        /// visible either way so the second player can still enter or unpause.
+        /// </summary>
+        private void ApplyP2Visibility()
+        {
+            foreach (Control control in _controls)
+            {
+                control.Hidden = !P2Expanded && control.Id != "p2join" &&
+                    control.Id.StartsWith("p2", StringComparison.Ordinal);
+            }
         }
 
         private void AddStick(string id, string label, float cx, float cy, float size)
@@ -319,11 +523,32 @@ namespace DuckGame.Android
             });
         }
 
+        /// <summary>
+        /// Keys a control's position per layout mode. Solo and co-op place the
+        /// same ids at completely different spots, so sharing one key would let
+        /// a solo drag fling the co-op QUACK across the screen (and vice versa).
+        /// </summary>
+        private string PrefsKeyFor(Control control)
+        {
+            return KeyPrefix + (P2Expanded ? "coop_" : "solo_") + control.Id;
+        }
+
+        /// <summary>
+        /// Every id any layout can produce, used to scrub the inactive mode's
+        /// saved entries. Kept in sync with BuildSoloLayout/BuildCoopLayout.
+        /// </summary>
+        private static readonly string[] AllControlIds =
+        {
+            "p1", "p2", "menu", "p2join",
+            "jump", "shoot", "grab", "quack", "ragdoll",
+            "p2jump", "p2shoot", "p2grab", "p2quack", "p2ragdoll"
+        };
+
         private void LoadLayout()
         {
             foreach (Control control in _controls)
             {
-                string raw = _prefs.GetString(KeyPrefix + control.Id, null);
+                string raw = _prefs.GetString(PrefsKeyFor(control), null);
                 if (string.IsNullOrEmpty(raw))
                 {
                     continue;
@@ -345,9 +570,24 @@ namespace DuckGame.Android
         public void SaveLayout()
         {
             ISharedPreferencesEditor editor = _prefs.Edit();
+
+            // Drop the other mode's entries so stale coordinates cannot survive
+            // a switch and resurrect at the wrong place.
+            foreach (string id in AllControlIds)
+            {
+                editor.Remove(KeyPrefix + (P2Expanded ? "solo_" : "coop_") + id);
+            }
+
             foreach (Control control in _controls)
             {
-                editor.PutString(KeyPrefix + control.Id,
+                // Hidden controls hold placeholder geometry (they are parked at
+                // (0,0) in the collapsed layout), so persisting them would
+                // overwrite the real co-op positions with garbage.
+                if (control.Hidden)
+                {
+                    continue;
+                }
+                editor.PutString(PrefsKeyFor(control),
                     string.Format(CultureInfo.InvariantCulture, "{0:0.##},{1:0.##},{2:0.###}",
                         control.CX, control.CY, control.Scale));
             }
@@ -356,33 +596,62 @@ namespace DuckGame.Android
 
         private void ResetLayout()
         {
+            // Reset must restore a genuinely clean state: clearing the prefs
+            // alone leaves the in-memory _p2Expanded flag set, which would
+            // rebuild the split layout and immediately persist it again.
             _prefs.Edit().Clear().Apply();
+            _p2Expanded = false;
             BuildDefaultLayout();
             _selected = null;
             _dragging = null;
             _dragPointer = -1;
+            SaveLayout();
             Invalidate();
         }
 
         private void UpdateToolbarLayout()
         {
+            // Toolbar lives inside the play band too, so RESET cannot overlap
+            // the MENU button when the window is wider than 16:9.
             float margin = 12f * _dp;
             float top = margin + 35f * _dp;
-            _editRect = new RectF(margin, top, margin + 64f * _dp, top + 32f * _dp);
-            _minusRect = new RectF(Width / 2f - 136f * _dp, top,
-                Width / 2f - 96f * _dp, top + 32f * _dp);
-            _plusRect = new RectF(Width / 2f - 88f * _dp, top,
-                Width / 2f - 48f * _dp, top + 32f * _dp);
-            _resetRect = new RectF(Width / 2f - 40f * _dp, top,
-                Width / 2f + 40f * _dp, top + 32f * _dp);
+            float cx = (SafeLeft + SafeRight) / 2f;
+            _editRect = new RectF(SafeLeft + margin, top, SafeLeft + margin + 64f * _dp, top + 32f * _dp);
+            _minusRect = new RectF(cx - 136f * _dp, top,
+                cx - 96f * _dp, top + 32f * _dp);
+            _plusRect = new RectF(cx - 88f * _dp, top,
+                cx - 48f * _dp, top + 32f * _dp);
+            _resetRect = new RectF(cx - 40f * _dp, top,
+                cx + 40f * _dp, top + 32f * _dp);
         }
 
         private void ClampControl(Control control)
         {
             float halfW = control.BaseWidth * control.Scale / 2f;
             float halfH = control.BaseHeight * control.Scale / 2f;
-            control.CX = Math.Max(halfW + 4f, Math.Min(Width - halfW - 4f, control.CX));
-            control.CY = Math.Max(halfH + 4f, Math.Min(Height - halfH - 4f, control.CY));
+
+            // Clamp into the 16:9 play band, not the raw window, so a saved
+            // drag position cannot park a control inside the letterbox bars.
+            // Fall back to the window when the band is narrower than the
+            // control itself (tiny landscape windows).
+            float minX = SafeLeft + halfW + 4f;
+            float maxX = SafeRight - halfW - 4f;
+            if (minX > maxX)
+            {
+                minX = halfW + 4f;
+                maxX = Width - halfW - 4f;
+            }
+
+            float minY = SafeTop + halfH + 4f;
+            float maxY = SafeBottom - halfH - 4f;
+            if (minY > maxY)
+            {
+                minY = halfH + 4f;
+                maxY = Height - halfH - 4f;
+            }
+
+            control.CX = Math.Max(minX, Math.Min(maxX, control.CX));
+            control.CY = Math.Max(minY, Math.Min(maxY, control.CY));
         }
 
         private void ClampAll()
@@ -420,6 +689,10 @@ namespace DuckGame.Android
 
             foreach (Control control in _controls)
             {
+                if (control.Hidden)
+                {
+                    continue;
+                }
                 if (control.Stick)
                 {
                     DrawStick(canvas, control);
@@ -538,14 +811,14 @@ namespace DuckGame.Android
             }
 
             Control stick = ControlById("p1");
-            if (stick != null && _p1Pointer < 0 && Hits(stick, x, y))
+            if (stick != null && !stick.Hidden && _p1Pointer < 0 && Hits(stick, x, y))
             {
                 _p1Pointer = pointerId;
                 UpdateStick(1, x, y);
                 return true;
             }
             stick = ControlById("p2");
-            if (stick != null && _p2Pointer < 0 && Hits(stick, x, y))
+            if (stick != null && !stick.Hidden && _p2Pointer < 0 && Hits(stick, x, y))
             {
                 _p2Pointer = pointerId;
                 UpdateStick(2, x, y);
@@ -553,8 +826,19 @@ namespace DuckGame.Android
             }
             foreach (Control control in _controls)
             {
-                if (!control.Stick && control.Bounds.Contains(x, y))
+                if (!control.Stick && !control.Hidden && control.Bounds.Contains(x, y))
                 {
+                    // P2 START both joins and toggles the co-op layout. The
+                    // toggle rebuilds _controls and clears the pointer table, so
+                    // registering the pointer here would orphan it and leave the
+                    // key held forever. Fire a self-releasing tap instead.
+                    if (control.Id == "p2join")
+                    {
+                        VirtualInput.Tap(ScancodeFor(control.Id));
+                        ToggleP2Layout();
+                        return true;
+                    }
+
                     _buttonPointers[pointerId] = control;
                     VirtualInput.SetKey(ScancodeFor(control.Id), true);
                     return true;
@@ -683,6 +967,43 @@ namespace DuckGame.Android
             Invalidate();
         }
 
+        /// <summary>
+        /// Swaps between the solo and local co-op arrangements. Each mode keeps
+        /// its own saved positions, so the incoming mode's custom layout is
+        /// restored instead of being silently replaced by the defaults.
+        /// </summary>
+        private void ToggleP2Layout()
+        {
+            // Persist the outgoing mode first, otherwise a layout the player
+            // just dragged around is discarded the moment they switch modes.
+            SaveLayout();
+
+            P2Expanded = !P2Expanded;
+            _selected = null;
+            _dragging = null;
+            _dragPointer = -1;
+            _p1Pointer = -1;
+            _p2Pointer = -1;
+
+            // Any key still held belongs to the outgoing layout; release it
+            // before dropping the pointer table, or it stays pressed forever
+            // because HandleUp can no longer find it.
+            foreach (Control held in _buttonPointers.Values)
+            {
+                VirtualInput.SetKey(ScancodeFor(held.Id), false);
+            }
+            _buttonPointers.Clear();
+            VirtualInput.SetStick(1, 0f, 0f);
+            VirtualInput.SetStick(2, 0f, 0f);
+
+            BuildDefaultLayout();
+            LoadLayout();
+            _layoutLoaded = true;
+            ClampAll();
+            UpdateToolbarLayout();
+            Invalidate();
+        }
+
         private void ResizeSelected(float delta)
         {
             if (_selected == null)
@@ -728,8 +1049,13 @@ namespace DuckGame.Android
         {
             if (control.Stick)
             {
+                // Exactly the drawn circle. A forgiving multiplier used to be
+                // applied here, but in the split layout the stick and the key
+                // block sit one thumb-width apart, and since sticks are tested
+                // first the inflated radius swallowed the bottom row of keys at
+                // every resolution. The stick is already large enough to hit.
                 float radius = control.Bounds.Width() / 2f;
-                return Distance(x, y, control.CX, control.CY) <= radius * 1.35f;
+                return Distance(x, y, control.CX, control.CY) <= radius;
             }
             RectF b = control.Bounds;
             b.Inset(-12f, -12f);

@@ -9,6 +9,7 @@ on:
     branches: [ android-port ]
     paths:
       - 'android/**'
+      - '!android/**/*.md'
       - 'patches/**'
       - 'scripts/**'
       - 'deps/**'
@@ -43,6 +44,11 @@ jobs:
       - name: Install the Android workload
         run: dotnet workload install android
 
+      - name: Report toolchain
+        run: |
+          dotnet --version
+          dotnet workload list
+
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:
@@ -74,11 +80,17 @@ jobs:
 
       # FNA-src is gitignored, so CI has to fetch it. The commit is the one the
       # FNA submodule is pinned to, which is what the patch applies against.
+      # FNA keeps SDL2-CS, SDL3-CS, FAudio, Theorafile and dav1dfile as nested
+      # submodules; without them the FNA project has no sources to compile.
       - name: Fetch FNA source
         run: |
           git clone --quiet https://github.com/TheFlyingFoool/DGR-FNA.git FNA-src
           git -C FNA-src checkout --quiet --detach 098019291af321e2b14fdf1729bd9892e3e9947b
+          git -C FNA-src submodule update --init --recursive --quiet
           git -C FNA-src apply ../patches/fna-android.patch
+          test -f FNA-src/lib/SDL3-CS/SDL3/SDL3.Legacy.cs
+          test -f FNA-src/lib/SDL2-CS/src/SDL2.cs
+          test -f FNA-src/lib/FAudio/csharp/FAudio.cs
           echo "FNA patched at $(git -C FNA-src rev-parse --short HEAD)"
 
       - name: Package game content

@@ -691,12 +691,8 @@ namespace DuckGame.Android
                 case "grab":
                 {
                     // Arrow dropping into an open scoop: pick up / grab.
-                    using (var scoop = new Path())
-                    {
-                        scoop.AddArc(new RectF(cx - s * 0.70f, cy + s * 0.06f,
-                            cx + s * 0.70f, cy + s * 1.04f), 0f, 180f, false);
-                        canvas.DrawPath(scoop, stroke);
-                    }
+                    canvas.DrawArc(new RectF(cx - s * 0.70f, cy + s * 0.06f,
+                        cx + s * 0.70f, cy + s * 1.04f), 0f, 180f, false, stroke);
                     canvas.DrawLine(cx, cy - s * 0.80f, cx, cy + s * 0.18f, stroke);
                     using (var head = new Path())
                     {

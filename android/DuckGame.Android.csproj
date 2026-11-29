@@ -10,9 +10,15 @@
     <ApplicationVersion>13</ApplicationVersion>
     <ApplicationDisplayVersion>1.4.8.5-android.13</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
-    <AndroidSdkDirectory>D:\Android\Sdk</AndroidSdkDirectory>
-    <AndroidNdkDirectory>D:\Android\Sdk\ndk\27.2.12479018</AndroidNdkDirectory>
-    <JavaSdkDirectory>D:\Android\jdk-17.0.21.1+2</JavaSdkDirectory>
+    <!-- Machine-local SDK/JDK locations. Override with environment variables
+         (ANDROID_HOME / ANDROID_NDK_HOME / JAVA_HOME) or -p: on the command line
+         instead of editing these defaults. -->
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == ''">$(ANDROID_HOME)</AndroidSdkDirectory>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == ''">D:\Android\Sdk</AndroidSdkDirectory>
+    <AndroidNdkDirectory Condition="'$(AndroidNdkDirectory)' == ''">$(ANDROID_NDK_HOME)</AndroidNdkDirectory>
+    <AndroidNdkDirectory Condition="'$(AndroidNdkDirectory)' == ''">D:\Android\Sdk\ndk\27.2.12479018</AndroidNdkDirectory>
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == ''">$(JAVA_HOME)</JavaSdkDirectory>
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == ''">D:\Android\jdk-17.0.21.1+2</JavaSdkDirectory>
     <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
     <AndroidSupportedAbis>arm64-v8a;x86_64</AndroidSupportedAbis>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
@@ -69,24 +75,16 @@
     <Reference Include="NVorbis.NAudioSupport">
       <HintPath>..\DuckGame\lib\NVorbis.NAudioSupport.dll</HintPath>
     </Reference>
-    <Reference Include="Newtonsoft.Json">
-      <HintPath>D:\DuckGameRebuilt (1)\Newtonsoft.Json.dll</HintPath>
-    </Reference>
-    <Reference Include="SixLabors.Fonts">
-      <HintPath>D:\DuckGameRebuilt (1)\SixLabors.Fonts.dll</HintPath>
-    </Reference>
-    <Reference Include="SixLabors.ImageSharp">
-      <HintPath>D:\DuckGameRebuilt (1)\SixLabors.ImageSharp.dll</HintPath>
-    </Reference>
-    <Reference Include="SixLabors.ImageSharp.Drawing">
-      <HintPath>D:\DuckGameRebuilt (1)\SixLabors.ImageSharp.Drawing.dll</HintPath>
-    </Reference>
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
     <PackageReference Include="System.Security.Permissions" Version="10.0.0" />
     <PackageReference Include="System.CodeDom" Version="10.0.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="SixLabors.Fonts" Version="1.0.1" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
+    <PackageReference Include="SixLabors.ImageSharp.Drawing" Version="1.0.0" />
     <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" Version="5.9.0" />

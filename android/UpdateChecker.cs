@@ -18,7 +18,7 @@ namespace DuckGame.Android
         /// Leave empty to disable update checks until the fork/release page exists.
         /// Release tags must look like "android-v7" (7 = Android versionCode).
         /// </summary>
-        public const string Repository = "BluesManXin/DuckGameRebuilt-Android";
+        public const string Repository = "Xiaodu2638/DuckGame-Android";
 
         public const string TagPrefix = "android-v";
     }

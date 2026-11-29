@@ -6,7 +6,7 @@
 源码仓库：
 
 ```text
-https://github.com/BluesManXin/DuckGameRebuilt-Android
+https://github.com/Xiaodu2638/DuckGame-Android
 ```
 
 ## v0.13 已实机验证
@@ -144,7 +144,6 @@ adb shell appops set com.duckgame.rebuilt MANAGE_EXTERNAL_STORAGE allow
 - `DISABLED`：被 `mods.conf` 禁用
 - `NOT LOADED / NO STATUS`：还没用 MODS ON 启动过，或扫描到了但游戏没记录
 
-![Mod 列表](../build/redmi-modlist.png)
 
 > Android 上代码类 mod 的兼容性还在验证：.NET Framework 的 DLL、Harmony/MonoMod
 > 补丁不一定能在 .NET 10 + Android 上加载。地图和纯数据/贴图类 mod 优先，
@@ -182,19 +181,19 @@ mod 的源码才能上 Android。
 更新仓库已经配置为：
 
 ```csharp
-public const string Repository = "BluesManXin/DuckGameRebuilt-Android";
+public const string Repository = "Xiaodu2638/DuckGame-Android";
 ```
 
 对应 GitHub：
 
 ```text
-https://github.com/BluesManXin/DuckGameRebuilt-Android
+https://github.com/Xiaodu2638/DuckGame-Android
 ```
 
 Release 页：
 
 ```text
-https://github.com/BluesManXin/DuckGameRebuilt-Android/releases
+https://github.com/Xiaodu2638/DuckGame-Android/releases
 ```
 
 以后换仓库时改 `android/UpdateChecker.cs` 里的 `Repository` 并重新构建。
@@ -302,21 +301,15 @@ adb logcat -s DuckGameAndroid
 ## 安装
 
 ```powershell
-adb install -r dist\DuckGameRebuilt-Android-v0.13-arm64.apk
+adb install -r android\bin\Android\Release\net10.0-android\com.duckgame.rebuilt-Signed.apk
 ```
 
-要求 Android 7.0+（minSdk 24），arm64；APK 约 227 MB，debug 签名。
-
-SHA-256：
-
-```text
-B381CBBFBF59543F16A223DF5CB9E6CAEF3C9B24E6E9D0B9BD580595D3F6E0E1
-```
+要求 Android 7.0+（minSdk 24），arm64；APK 约 228 MB，debug 签名。
 
 GitHub Release：
 
 ```text
-https://github.com/BluesManXin/DuckGameRebuilt-Android/releases/tag/android-v13
+https://github.com/Xiaodu2638/DuckGame-Android/releases/tag/android-v13
 ```
 
 ## 联机

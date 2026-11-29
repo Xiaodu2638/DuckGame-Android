@@ -10,15 +10,11 @@
     <ApplicationVersion>13</ApplicationVersion>
     <ApplicationDisplayVersion>1.4.8.5-android.13</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
-    <!-- Machine-local SDK/JDK locations. Override with environment variables
-         (ANDROID_HOME / ANDROID_NDK_HOME / JAVA_HOME) or -p: on the command line
-         instead of editing these defaults. -->
+    <!-- SDK/JDK locations come from the environment: set ANDROID_HOME,
+         ANDROID_NDK_HOME and JAVA_HOME, or pass -p: on the command line. -->
     <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == ''">$(ANDROID_HOME)</AndroidSdkDirectory>
-    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == ''">D:\Android\Sdk</AndroidSdkDirectory>
     <AndroidNdkDirectory Condition="'$(AndroidNdkDirectory)' == ''">$(ANDROID_NDK_HOME)</AndroidNdkDirectory>
-    <AndroidNdkDirectory Condition="'$(AndroidNdkDirectory)' == ''">D:\Android\Sdk\ndk\27.2.12479018</AndroidNdkDirectory>
     <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == ''">$(JAVA_HOME)</JavaSdkDirectory>
-    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == ''">D:\Android\jdk-17.0.21.1+2</JavaSdkDirectory>
     <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
     <AndroidSupportedAbis>arm64-v8a;x86_64</AndroidSupportedAbis>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
@@ -45,8 +41,8 @@
     <Compile Include="LauncherActivity.cs" />
     <Compile Include="UpdateChecker.cs" />
     <Compile Include="VirtualControls.cs" />
-    <Compile Include="..\DuckGame\src\**\*.cs" Exclude="..\DuckGame\src\XnaToFna\**\*.cs;..\DuckGame\src\MonoTime\Sound\Speech.cs;..\DuckGame\src\XnaToFna\ModCompatibility\ConnectionIndicator.cs;..\DuckGame\src\MonoTime\Render\1Windows_Font.cs;..\DuckGame\src\MonoTime\Render\Windows_Font.cs" />
-    <Compile Include="..\DuckGame\AddedContent\**\*.cs" Exclude="..\DuckGame\AddedContent\klof44\DiscordRichPresence.cs" />
+    <Compile Include="..\DuckGame\src\**\*.cs" />
+    <Compile Include="..\DuckGame\AddedContent\**\*.cs" />
     <Compile Include="..\DuckGame\Recorderator\**\*.cs" />
     <Compile Include="..\Steam\src\**\*.cs" />
     <Compile Include="..\build\Stubs\*.cs" />

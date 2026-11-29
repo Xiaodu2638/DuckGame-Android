@@ -1,88 +1,41 @@
-# <img src="icon.png" height="32"> Duck Game Rebuilt
+# Duck Game Rebuilt — Android
 
-Duck Game Rebuilt is a decompilation of Duck Game with massive improvements to performance, compatibility, and quality of life features.
+把 [Duck Game Rebuilt](https://github.com/TheFlyingFoool/DuckGameRebuilt) 跑在 Android 上的独立移植工程。
 
-> [!TIP]
-> Join [our Discord server](https://discord.gg/XkAjt744hz) if you have any questions, need help, or want to report bugs.
+- 目标平台：arm64-v8a 手机/平板，另带 x86_64 供模拟器
+- 渲染：SDL3 + FNA3D / OpenGL ES 3.0，16:9 letterbox
+- 输入：单手触屏虚拟控件、外接键鼠、手柄
+- 联机：局域网直连或组网 IP，端口 UDP 1337
+- 分发：debug 签名 APK，侧载安装
 
-Notable wiki pages:
+## 现状
 
-- [Frequently Asked Questions](https://github.com/TheFlyingFoool/DuckGameRebuilt/wiki/FAQ)
-- [A list of all improvements to Duck Game Rebuilt](https://github.com/TheFlyingFoool/DuckGameRebuilt/wiki/Changelog)
-- [Hardware and software compatibility](https://github.com/TheFlyingFoool/DuckGameRebuilt/wiki/Architectures-and-Devices)
+移植细节、已实机验证的功能、Mods/地图目录、联机拓扑和已知问题都在
+[android/README.md](android/README.md)，那里是权威文档。
 
-## Installation 📥
+## 安装
 
-- **Windows** — subscribe to [the Steam Workshop mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3132351890).
-- **Linux** — follow the [Linux Installation Guide](https://github.com/TheFlyingFoool/DuckGameRebuilt/wiki/Linux-Installation-Guide).
-
-## For Developers 🚧
-
-Welcome to the repo, enjoy your stay, please unfuck the code. thanks
-
-> [!NOTE]
-> Your IDE will scream at you with 200+ warnings when building. That's normal.
-
-### Prerequisites
-
-| Platform | Required |
-|---|---|
-| Windows | [Visual Studio 2022](https://visualstudio.microsoft.com/vs/community/) with the **".NET desktop development"** workload (includes MSBuild, NuGet, and the [.NET Framework 4.8 targeting pack](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48)) |
-| Linux | `mono-complete` from the [official mono repos](https://www.mono-project.com/download/stable/), plus the `nuget` CLI |
-| All | [Steam](https://store.steampowered.com/) running at launch time; clone with `--recursive` for submodules |
-
-### Cloning
-
-This repository uses git submodules. Either clone with the `--recursive` flag, or run this command after a normal clone:
-
-```bash
-git submodule update --init --recursive
+```powershell
+adb install -r android\bin\Android\Release\net10.0-android\com.duckgame.rebuilt-Signed.apk
 ```
 
-### Building on Windows
+要求 Android 7.0+（minSdk 24），arm64；APK 约 228 MB。
 
-1. Open `DuckGame.sln` in Visual Studio 2022.
-2. Restore NuGet packages (most IDEs do this automatically).
-3. Set **DuckGame** as the startup project — not CrashWindow, FNA, Rebuilder, or anything else.
-4. Build the solution with `Ctrl+Shift+B`.
+## 构建
 
-### Building on GNU/Linux
+见 [BUILDING.md](BUILDING.md)。没有本地工具链时，推到 `main` 会让
+[.github/workflows/android-build.yml](.github/workflows/android-build.yml) 在 CI 上出包。
 
-1. Add the [official monoproject repos](https://www.mono-project.com/download/stable/) (unless you're firebreak, apparently).
-2. Install the `mono-complete` package.
-3. `cd` to the solution's directory.
-4. Restore NuGet packages if your IDE hasn't:
-   ```bash
-   nuget restore
-   ```
-5. Copy DLL dependencies from `./DuckGame/lib/` into `./bin/`:
-   ```bash
-   mkdir ./bin/
-   cp ./DuckGame/lib/* ./bin/
-   ```
-6. Build the solution:
-   ```bash
-   msbuild -m -p:Configuration=Debug
-   ```
+## 仓库范围
 
-### Running
+本仓库只保留 Android 需要的东西。上游的 PC 构建体系——`DuckGame.sln`、
+`DuckGame.csproj`、`CrashWindow`、`Rebuilder`、`shaders_source`、
+`libFNA-alt-libs` 以及 Windows/Linux 原生库——已经移除，不要加回来。
 
-> [!IMPORTANT]
-> Steam must be running before launching the game, or it will crash on startup.
+保留的部分：`android/`（宿主）、`DuckGame/`（游戏源码与资源）、`Steam/`（联机胶水）、
+`deps/`（内容与引用 DLL）、`build/`（预编译 Android 原生库与 shim）、`patches/`、`scripts/`。
 
-- **Windows** — press `F5` in Visual Studio to launch in Debug mode.
-- **Linux** — run the built executable under mono:
-  ```bash
-  mono ./bin/DuckGame.exe
-  ```
+## 版权
 
-## Contributing
-
-Pull requests are welcome. The usual workflow:
-
-1. Fork this repo on GitHub.
-2. Create a feature branch — `fix/<topic>`, `feat/<topic>`, or `docs/<topic>` matches the naming convention recent merged PRs use.
-3. Commit with a `Feat:` / `Fix:` / `Docs:` prefix in the message subject.
-4. Open a PR against `master`.
-
-For end-user questions or help, see the [wiki FAQ](https://github.com/TheFlyingFoool/DuckGameRebuilt/wiki/FAQ) or hop into the [Discord](https://discord.gg/XkAjt744hz).
+游戏代码与素材版权归 Duck Game 原作者及 Duck Game Rebuilt 贡献者。本仓库是
+非官方移植，公开分发前请自行确认授权。

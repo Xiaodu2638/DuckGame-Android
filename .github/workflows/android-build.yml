@@ -1,12 +1,11 @@
 name: Build Android APK
 
-# The Android build needs the net10.0-android workload, which the maintainer
-# machine cannot install (no admin, and .NET's HTTPS is broken there), so the
-# APK is produced here instead.
+# Builds the debug-signed APK on every push to main, plus manual runs.
+# This is the authoritative build: a local toolchain is optional.
 on:
   workflow_dispatch:
   push:
-    branches: [ android-port ]
+    branches: [ main ]
     paths:
       - 'android/**'
       - '!android/**/*.md'
@@ -66,8 +65,8 @@ jobs:
           echo "Android SDK: $ANDROID_HOME"
           ls "$ANDROID_HOME/platforms"
 
-      # The csproj points AndroidNdkDirectory at ANDROID_NDK_HOME, and falls
-      # back to a Windows path when that is unset, so it must always be set.
+      # The csproj takes AndroidNdkDirectory from ANDROID_NDK_HOME with no
+      # fallback, so it must always be set.
       - name: Provide an NDK
         run: |
           NDK_DIR="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | head -n1 || true)"

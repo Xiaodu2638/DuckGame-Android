@@ -1,0 +1,96 @@
+name: Build Android APK
+
+# The Android build needs the net10.0-android workload, which the maintainer
+# machine cannot install (no admin, and .NET's HTTPS is broken there), so the
+# APK is produced here instead.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ android-port ]
+    paths:
+      - 'android/**'
+      - 'patches/**'
+      - 'scripts/**'
+      - 'deps/**'
+      - 'build/**'
+      - 'assets/**'
+      - '.github/workflows/android-build.yml'
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install the Android workload
+        run: dotnet workload install android
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('android/DuckGame.Android.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # BUILDING.md asks for platform 36 and build-tools 35; the runner image
+      # may already have them, and sdkmanager is idempotent.
+      - name: Ensure Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+          echo "Android SDK: $ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+
+      # The csproj points AndroidNdkDirectory at ANDROID_NDK_HOME, and falls
+      # back to a Windows path when that is unset, so it must always be set.
+      - name: Provide an NDK
+        run: |
+          NDK_DIR="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | head -n1 || true)"
+          if [ -z "$NDK_DIR" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+            NDK_DIR="$ANDROID_HOME/ndk/27.2.12479018"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "Using NDK: $NDK_DIR"
+
+      # FNA-src is gitignored, so CI has to fetch it. The commit is the one the
+      # FNA submodule is pinned to, which is what the patch applies against.
+      - name: Fetch FNA source
+        run: |
+          git clone --quiet https://github.com/TheFlyingFoool/DGR-FNA.git FNA-src
+          git -C FNA-src checkout --quiet --detach 098019291af321e2b14fdf1729bd9892e3e9947b
+          git -C FNA-src apply ../patches/fna-android.patch
+          echo "FNA patched at $(git -C FNA-src rev-parse --short HEAD)"
+
+      - name: Package game content
+        run: pwsh -NoProfile -File ./scripts/package-content.ps1
+
+      - name: Build APK
+        run: dotnet build android/DuckGame.Android.csproj -c Release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: duckgame-android-apk
+          path: android/bin/**/*.apk
+          if-no-files-found: error
+          retention-days: 30

@@ -40,7 +40,36 @@ namespace DuckGame
         public static string GamePath(string relative) =>
             string.IsNullOrEmpty(GameRoot) ? relative : System.IO.Path.Combine(GameRoot, relative);
 
+        /// <summary>
+        /// Optional sink for host-side logging, set by the Android activity so
+        /// diagnostics land in logcat next to the rest of the port's messages.
+        /// Null on desktop, where Trace() only writes the trace file.
+        /// </summary>
+        public static Action<string> LogSink;
+
         private static readonly object TraceLock = new object();
+
+        /// <summary>
+        /// Logs to logcat when a sink is installed, always to trace.txt.
+        /// Called by renderer diagnostics that must be readable without a
+        /// debugger attached, so it never throws.
+        /// </summary>
+        public static void Log(string message)
+        {
+            try
+            {
+                Action<string> sink = LogSink;
+                if (sink != null)
+                {
+                    sink(message);
+                    return;
+                }
+            }
+            catch
+            {
+            }
+            Trace(message);
+        }
 
         public static void Trace(string message)
         {

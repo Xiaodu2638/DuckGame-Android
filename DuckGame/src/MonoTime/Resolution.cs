@@ -95,7 +95,15 @@ namespace DuckGame
             // Android owns the window/surface. Keep the letterboxed 16:9
             // viewport set up by Graphics.Initialize and do not call any
             // desktop FNA window functions (they corrupt the GL surface).
-            _pendingResolution.dimensions = new Vec2(Graphics.viewport.Width, Graphics.viewport.Height);
+            //
+            // Dimensions are recorded in the authored 16:9 UI space on purpose:
+            // Resolution.current drives font scale, the console, the pause
+            // capture and the resolution option list, all of which are UI. World
+            // sizing (camera aspect, lighting target, target layers) reads
+            // Graphics.worldReference* instead, which describes the rect the
+            // world is actually drawn into. Mixing the two is what stretched the
+            // scene horizontally on a 20:9 phone.
+            _pendingResolution.dimensions = new Vec2(Graphics.width, Graphics.height);
             _lastApplied = _pendingResolution;
             Options.LocalData.currentResolution = _pendingResolution;
             _pendingResolution = null;

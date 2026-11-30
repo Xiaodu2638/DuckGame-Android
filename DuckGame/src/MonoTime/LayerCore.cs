@@ -107,11 +107,14 @@ namespace DuckGame
             _layers.Add(new Layer("GLOW", -21));
             _glow = _layers[_layers.Count - 1];
             _glow.allowTallAspect = true;
-            // Target size follows Resolution rather than Graphics.width/height:
-            // on Android widescreen those two differ (Graphics is the 16:9
-            // letterbox, Resolution is the full surface), and the lighting
-            // target has to match what ReinitializeLightingTargets creates.
-            _layers.Add(new Layer("LIGHTING", Layer.lightingTwoPointOh ? -20 : -10, targetLayer: true, targetSize: new Vec2(Resolution.current.x, Resolution.current.y)));
+            // Target size follows the rect the world is drawn into, not the 16:9
+            // UI space: the lighting target is composited over the untouched
+            // scene (Layer.Draw scales it by camera/viewport), so a target whose
+            // aspect disagrees with the world viewport shows up as a horizontal
+            // stretch. Under Android widescreen Graphics.worldReference* is the
+            // full surface; everywhere else it is the same 16:9 rect this used
+            // before, so desktop behaviour is unchanged.
+            _layers.Add(new Layer("LIGHTING", Layer.lightingTwoPointOh ? -20 : -10, targetLayer: true, targetSize: new Vec2(Graphics.worldReferenceWidth, Graphics.worldReferenceHeight)));
             _lighting = _layers[_layers.Count - 1];
             _lighting.allowTallAspect = true;
             BlendState blendState1 = new BlendState
@@ -172,7 +175,9 @@ namespace DuckGame
         {
             if (Layer.core._lighting == null)
                 return;
-            Layer.core._lighting._target = new RenderTarget2D(Resolution.current.x, Resolution.current.y);
+            Layer.core._lighting._target = new RenderTarget2D(
+                Math.Max(Graphics.worldReferenceWidth, 1),
+                Math.Max(Graphics.worldReferenceHeight, 1));
             Layer.core._console.camera = new Camera(0f, 0f, DevConsole.size.x, DevConsole.size.y);
         }
 

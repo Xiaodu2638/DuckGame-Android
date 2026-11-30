@@ -391,6 +391,10 @@ namespace DuckGame.Android
                 string root = FilesDir.AbsolutePath;
                 AndroidRuntime.StorageRoot = root;
                 AndroidRuntime.GameRoot = root;
+                // Renderer diagnostics (viewport/camera aspect) go to logcat
+                // alongside the rest of the port's messages, but only after
+                // StorageRoot exists so Trace() has somewhere to write.
+                AndroidRuntime.LogSink = message => Log.Info(Tag, message);
 
                 string externalRoot = PrepareExternalSaveRoot();
                 AndroidRuntime.ExternalSaveRoot = externalRoot;

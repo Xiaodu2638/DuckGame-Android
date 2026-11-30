@@ -324,7 +324,21 @@ namespace DuckGame
             if (!targetLayer)
                 return;
             if (targetSize == new Vec2())
+            {
+#if ANDROID
+                // A target layer is composited with the world viewport, so its
+                // surface has to match that rect. Falling back to the 16:9
+                // letterbox here would compress the target horizontally.
+                if (Graphics.isWorldViewportBound)
+                {
+                    _target = new RenderTarget2D(
+                        Math.Max(Graphics.worldReferenceWidth, 1),
+                        Math.Max(Graphics.worldReferenceHeight, 1));
+                    return;
+                }
+#endif
                 _target = new RenderTarget2D(Graphics.width, Graphics.height);
+            }
             else
                 _target = new RenderTarget2D((int)targetSize.x, (int)targetSize.y);
         }
@@ -440,8 +454,14 @@ namespace DuckGame
             {
                 _targetCamera.x = (float)Math.Round((double)(camera.x - 1f));
                 _targetCamera.y = (float)Math.Round((double)(camera.y - 1f));
-                _targetCamera.width = Math.Max(camera.width, (float)Graphics.width);
-                _targetCamera.height = Math.Max(camera.height, (float)Graphics.height);
+                // Size the target camera from the viewport this layer is drawn
+                // into, not from Graphics.width/height: under Android widescreen
+                // those are the 16:9 letterbox while the surface is 20:9, and
+                // max() of the two produced a rect whose aspect disagreed with
+                // the one the layer was projected with, which read as a
+                // horizontal stretch on every lit scene.
+                _targetCamera.width = Math.Max(camera.width, (float)Graphics.worldReferenceWidth);
+                _targetCamera.height = Math.Max(camera.height, (float)Graphics.worldReferenceHeight);
                 c = _targetCamera;
             }
             BlendState blendState = _blend;
@@ -522,7 +542,12 @@ namespace DuckGame
                 position.x = (float)Math.Round(position.x);
                 position.y = (float)Math.Round(position.y);
                 Color color = new Color(1f * _targetFade, 1f * _targetFade, 1f * _targetFade, 1f);
-                Vec2 vec2 = new Vec2(Math.Max(camera.width, Graphics.width), Math.Max(camera.height, Graphics.height));
+                // The target covers the world rect, so it is stretched to exactly
+                // that rect. Using max(camera, reference) here over-scaled it
+                // whenever the camera was smaller than the surface, and dividing
+                // both axes by target.width made the result anisotropic, i.e. a
+                // horizontal stretch on a 20:9 phone.
+                Vec2 vec2 = new Vec2(Graphics.worldReferenceWidth, Graphics.worldReferenceHeight);
                 Graphics.skipReplayRender = true;
                 Graphics.Draw(target, position, new Rectangle?(), color, 0f, Vec2.Zero, new Vec2(vec2.x / target.width, vec2.y / target.height), SpriteEffects.None, (Depth)1f);
                 if (name == "LIGHTING")

@@ -68,6 +68,14 @@ namespace DuckGame
         public static Viewport? _screenViewport;
         private static Viewport _lastViewport;
         private static bool _lastViewportSet = false;
+        private static int _lastTracedSurfaceWidth;
+        private static int _lastTracedSurfaceHeight;
+        private static int _lastTracedLetterboxWidth;
+        private static int _lastTracedLetterboxHeight;
+        // Surface size the cached _screenViewport was built from; a difference
+        // means the cache belongs to the previous surface.
+        private static int _screenViewportWidth;
+        private static int _screenViewportHeight;
         private static Stack<Rectangle> _scissorStack = new Stack<Rectangle>();
 
         public static PolygonBatcher polyBatcher;
@@ -213,6 +221,101 @@ namespace DuckGame
         {
             get => !_screenViewport.HasValue ? device.Viewport.Height : _screenViewport.Value.Height;
             set => _height = value;
+        }
+
+        /// <summary>
+        /// The rect world layers are actually drawn into: the full surface
+        /// under widescreen, the centered 16:9 rect otherwise. Scene sizing
+        /// (camera aspect, resolution bookkeeping, letterbox maths) has to use
+        /// this rather than <see cref="width"/>/<see cref="height"/>, which stay
+        /// on the authored 16:9 UI space. Mixing the two is what stretched the
+        /// scene horizontally on a 20:9 phone.
+        /// </summary>
+        public static int worldReferenceWidth
+        {
+            get
+            {
+                Viewport reference = WorldReferenceViewport();
+                return reference.Width > 0 ? reference.Width : (int)_currentTargetSize.width;
+            }
+        }
+
+        public static int worldReferenceHeight
+        {
+            get
+            {
+                Viewport reference = WorldReferenceViewport();
+                return reference.Height > 0 ? reference.Height : (int)_currentTargetSize.height;
+            }
+        }
+
+        /// <summary>Width / height of <see cref="worldReferenceWidth"/>.</summary>
+        public static float worldReferenceAspect
+        {
+            get
+            {
+                float w = worldReferenceWidth;
+                float h = worldReferenceHeight;
+                return h > 0f ? w / h : 16f / 9f;
+            }
+        }
+
+        /// <summary>
+        /// True when world layers are drawn into the whole surface instead of
+        /// the 16:9 letterbox.
+        /// </summary>
+        public static bool isWorldViewportBound
+        {
+            get
+            {
+#if ANDROID
+                return AndroidRuntime.WidescreenWorld;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>
+        /// The rect a world layer is drawn into. Deliberately derived from the
+        /// widescreen switch instead of "whichever viewport was bound last":
+        /// layers flip between the world rect and the letterbox every frame, so
+        /// a last-bound reading makes camera sizing depend on draw order, which
+        /// is how the scene ended up horizontally stretched.
+        /// </summary>
+        private static Viewport WorldReferenceViewport()
+        {
+            int targetWidth = (int)_currentTargetSize.width;
+            int targetHeight = (int)_currentTargetSize.height;
+            // _currentTargetSize is only filled by SetRenderTarget, which runs
+            // during the first draw. Camera sizing can be asked for earlier
+            // (Layout/CameraBounds during level init), so fall back to the live
+            // device viewport instead of answering 0x0.
+            if (targetWidth <= 0 || targetHeight <= 0)
+            {
+                if (device != null && !device.IsDisposed)
+                {
+                    targetWidth = device.Viewport.Width;
+                    targetHeight = device.Viewport.Height;
+                }
+            }
+#if ANDROID
+            if (AndroidRuntime.WidescreenWorld && targetWidth > 0 && targetHeight > 0)
+            {
+                return ComputeFullViewport(targetWidth, targetHeight);
+            }
+#endif
+            if (_screenViewport.HasValue)
+            {
+                return _screenViewport.Value;
+            }
+            if (device != null && !device.IsDisposed)
+            {
+                return device.Viewport;
+            }
+            return targetWidth > 0 && targetHeight > 0
+                ? ComputeFullViewport(targetWidth, targetHeight)
+                : default(Viewport);
         }
 
         public static void SetSize(int w, int h)
@@ -1041,6 +1144,8 @@ namespace DuckGame
             // Layer.Begin picks between the two per layer; see Layer.cs.
             Viewport screenViewport = d.Viewport;
             _screenViewport = ComputeLetterboxViewport(screenViewport.Width, screenViewport.Height);
+            _screenViewportWidth = screenViewport.Width;
+            _screenViewportHeight = screenViewport.Height;
             if (!AndroidRuntime.WidescreenWorld)
             {
                 // Legacy behaviour: everything is letterboxed to 16:9.
@@ -1098,8 +1203,22 @@ namespace DuckGame
                 Microsoft.Xna.Framework.Graphics.RenderTarget2D renderTarget = defaultRenderTarget != null ? defaultRenderTarget.nativeObject as Microsoft.Xna.Framework.Graphics.RenderTarget2D : null;
                 if (renderTarget == null)
                 {
-                    _currentTargetSize.width = Resolution.current.x;
-                    _currentTargetSize.height = Resolution.current.y;
+                    // The screen target is the swap chain, so its size comes from
+                    // the presentation parameters. Taking it from
+                    // Resolution.current was circular: Resolution.Apply needs the
+                    // surface size to report, and this was one of its inputs,
+                    // which is how a 16:9 reading leaked into a 20:9 surface.
+                    Microsoft.Xna.Framework.Graphics.PresentationParameters presentation = device.PresentationParameters;
+                    if (presentation != null && presentation.BackBufferWidth > 0 && presentation.BackBufferHeight > 0)
+                    {
+                        _currentTargetSize.width = presentation.BackBufferWidth;
+                        _currentTargetSize.height = presentation.BackBufferHeight;
+                    }
+                    else
+                    {
+                        _currentTargetSize.width = Resolution.current.x;
+                        _currentTargetSize.height = Resolution.current.y;
+                    }
                 }
                 else
                 {
@@ -1198,10 +1317,19 @@ namespace DuckGame
         {
             try
             {
-                if (pForceReset || !_screenViewport.HasValue)
+                // The letterbox rect is cached, so it has to be rebuilt when the
+                // surface changes size, not only on the first call. Without this
+                // a rotation, a display-size change or a fold/unfold kept
+                // answering with the rect from the previous surface and the
+                // world reference (built from it) went stale.
+                bool surfaceChanged = _screenViewportWidth != (int)_currentTargetSize.width ||
+                                      _screenViewportHeight != (int)_currentTargetSize.height;
+                if (pForceReset || !_screenViewport.HasValue || surfaceChanged)
                 {
+                    _screenViewportWidth = (int)_currentTargetSize.width;
+                    _screenViewportHeight = (int)_currentTargetSize.height;
                     _screenViewport = new Viewport?(ComputeLetterboxViewport(
-                        (int)_currentTargetSize.width, (int)_currentTargetSize.height));
+                        _screenViewportWidth, _screenViewportHeight));
                 }
 #if ANDROID
                 // Widescreen world: the surface is never letterboxed, so
@@ -1227,6 +1355,34 @@ namespace DuckGame
             {
             }
             _lastViewport = device.Viewport;
+
+#if ANDROID
+            // One line per resize, not per layer: flipping layers to the world
+            // and back would otherwise flood logcat. The lines are what a device
+            // report has to contain to tell "camera aspect drifted" apart from
+            // "the scene really is drawn wider than 16:9".
+            if (AndroidRuntime.WidescreenWorld && _screenViewport.HasValue)
+            {
+                int surfaceW = (int)_currentTargetSize.width;
+                int surfaceH = (int)_currentTargetSize.height;
+                Viewport letterbox = _screenViewport.Value;
+                if (surfaceW != _lastTracedSurfaceWidth || surfaceH != _lastTracedSurfaceHeight ||
+                    letterbox.Width != _lastTracedLetterboxWidth ||
+                    letterbox.Height != _lastTracedLetterboxHeight)
+                {
+                    _lastTracedSurfaceWidth = surfaceW;
+                    _lastTracedSurfaceHeight = surfaceH;
+                    _lastTracedLetterboxWidth = letterbox.Width;
+                    _lastTracedLetterboxHeight = letterbox.Height;
+                    AndroidRuntime.Log(
+                        "Viewport world=" + surfaceW + "x" + surfaceH +
+                        " letterbox=" + letterbox.Width + "x" + letterbox.Height +
+                        " at " + letterbox.X + "," + letterbox.Y +
+                        " resolution=" + Resolution.current.x + "x" + Resolution.current.y +
+                        " (" + Resolution.current.aspect.ToString("0.###") + ")");
+                }
+            }
+#endif
         }
 
         public static void SetScreenTargetViewport()

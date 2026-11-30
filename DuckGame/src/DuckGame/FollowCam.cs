@@ -298,7 +298,15 @@ namespace DuckGame
             float num9 = left + border;
             float right0 = ((num8 + num9) / 2f);
             float right1 = ((num6 + num7) / 2f);
-            float right2 = Resolution.current.x / (float)Resolution.current.y;
+            // The camera has to be widened by the aspect of the rect it is
+            // projected into, so it comes from the world viewport rather than
+            // Resolution.current: Apply() can run while a UI layer owns the
+            // surface, and a 16:9 reading there stretched the scene sideways on
+            // a 20:9 phone. The floor keeps a transient reading from collapsing
+            // the view into a sliver.
+            float right2 = Graphics.worldReferenceAspect;
+            if (right2 < 16f / 9f)
+                right2 = 16f / 9f;
             float right3 = Math.Abs(num8 - num9);
             float right4 = Math.Abs(num6 - num7);
             if (lerpSpeed > 0.9f)
@@ -319,6 +327,8 @@ namespace DuckGame
                 right6 = manualViewSize;
             width = right6 * right2;
             height = right6;
+            // width/height now match the rect the layer is projected into by
+            // construction, so no extra clamp is needed here.
             _lerpBorder = Maths.Clamp((float)(Math.Min(width, 740f) / 740f * (90f * _zoomMult)), minSize * _zoomMult, 90f * _zoomMult);
             if (!flag && woteFrame)
             {

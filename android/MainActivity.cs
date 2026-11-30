@@ -133,11 +133,16 @@ namespace DuckGame.Android
         /// <summary>
         /// Puts the game into true fullscreen.
         ///
-        /// View.SystemUiVisibility is deprecated since Android 11 and is a no-op
-        /// on recent releases, which left the status bar drawn on top of the
-        /// game: a 53px black band at the top of a 2640x1216 screen with the
-        /// game surface laid out below it. The insets controller is the
-        /// supported replacement; the old flags remain only for API below 30.
+        /// A 2640x1216 screenshot showed the status bar still drawn over the
+        /// game: rows 0..52 were black with the clock and battery in them, and
+        /// the game surface started at row 53. Setting View.SystemUiVisibility
+        /// alone was not doing it, because that path is deprecated and no longer
+        /// reliably hides the bar.
+        ///
+        /// WindowManagerFlags.Fullscreen is the window-level request for exactly
+        /// this and is honoured across every supported API level, so it is the
+        /// primary mechanism here; the legacy system-UI flags stay on to cover
+        /// navigation-bar hiding and their immersive behaviour.
         /// </summary>
         private void HideSystemUi()
         {
@@ -146,24 +151,12 @@ namespace DuckGame.Android
                 return;
             }
 
-            if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
-            {
-                // Lay the surface out under the system bars instead of inside
-                // them, then hide the bars. Doing only the hiding leaves the
-                // game sized to the inset area.
-                Window.SetDecorFitsSystemWindows(false);
-                global::Android.Views.WindowInsetsController controller = Window.InsetsController;
-                if (controller != null)
-                {
-                    controller.Hide(global::Android.Views.WindowInsets.Type.SystemBars());
-                    // 2 == BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE: a swipe shows
-                    // the bars transiently rather than pinning them over the
-                    // game. Passed as the raw constant because the binding
-                    // exposes no named enum for it.
-                    controller.SystemBarsBehavior = 2;
-                }
-                return;
-            }
+            // FLAG_FULLSCREEN hides the status bar and lets the surface own the
+            // whole window. The layout flags stop the decor from being inset.
+            Window.AddFlags(
+                global::Android.Views.WindowManagerFlags.Fullscreen |
+                global::Android.Views.WindowManagerFlags.LayoutNoLimits |
+                global::Android.Views.WindowManagerFlags.LayoutInScreen);
 
             Window.DecorView.SystemUiVisibility = (global::Android.Views.StatusBarVisibility)(
                 global::Android.Views.SystemUiFlags.LayoutStable |

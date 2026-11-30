@@ -96,14 +96,24 @@ namespace DuckGame
             // viewport set up by Graphics.Initialize and do not call any
             // desktop FNA window functions (they corrupt the GL surface).
             //
-            // Dimensions are recorded in the authored 16:9 UI space on purpose:
-            // Resolution.current drives font scale, the console, the pause
-            // capture and the resolution option list, all of which are UI. World
-            // sizing (camera aspect, lighting target, target layers) reads
-            // Graphics.worldReference* instead, which describes the rect the
-            // world is actually drawn into. Mixing the two is what stretched the
-            // scene horizontally on a 20:9 phone.
-            _pendingResolution.dimensions = new Vec2(Graphics.width, Graphics.height);
+            // These dimensions describe the rect the world is drawn into, which
+            // is what this has always held on Android: the readers of
+            // Resolution.current that matter in-game (FollowCam, the console
+            // camera, RockIntro's foreground camera, the editor) all size
+            // themselves against the surface, and every one of them is a layer
+            // that draws into the full screen under Widescreen World. Taking the
+            // size from Graphics.worldReference* rather than from
+            // Graphics.viewport only makes it deterministic: the old expression
+            // depended on which viewport a layer happened to have bound when
+            // Apply() ran.
+            float referenceW = Graphics.worldReferenceWidth;
+            float referenceH = Graphics.worldReferenceHeight;
+            if (referenceW <= 0f || referenceH <= 0f)
+            {
+                referenceW = Graphics.viewport.Width;
+                referenceH = Graphics.viewport.Height;
+            }
+            _pendingResolution.dimensions = new Vec2(referenceW, referenceH);
             _lastApplied = _pendingResolution;
             Options.LocalData.currentResolution = _pendingResolution;
             _pendingResolution = null;

@@ -287,13 +287,19 @@ namespace DuckGame
         {
             int targetWidth = (int)_currentTargetSize.width;
             int targetHeight = (int)_currentTargetSize.height;
-            // _currentTargetSize is only filled by SetRenderTarget, which runs
-            // during the first draw. Camera sizing can be asked for earlier
-            // (Layout/CameraBounds during level init), so fall back to the live
-            // device viewport instead of answering 0x0.
-            if (targetWidth <= 0 || targetHeight <= 0)
+            // _currentTargetSize tracks whatever render target was bound last,
+            // so during an offscreen pass (pause capture, screenshot, recolor) it
+            // is that target's size, not the surface's. The swap chain is the
+            // real surface, so it wins whenever it is known.
+            if (device != null && !device.IsDisposed)
             {
-                if (device != null && !device.IsDisposed)
+                Microsoft.Xna.Framework.Graphics.PresentationParameters presentation = device.PresentationParameters;
+                if (presentation != null && presentation.BackBufferWidth > 0 && presentation.BackBufferHeight > 0)
+                {
+                    targetWidth = presentation.BackBufferWidth;
+                    targetHeight = presentation.BackBufferHeight;
+                }
+                else if (targetWidth <= 0 || targetHeight <= 0)
                 {
                     targetWidth = device.Viewport.Width;
                     targetHeight = device.Viewport.Height;
@@ -1363,8 +1369,11 @@ namespace DuckGame
             // "the scene really is drawn wider than 16:9".
             if (AndroidRuntime.WidescreenWorld && _screenViewport.HasValue)
             {
-                int surfaceW = (int)_currentTargetSize.width;
-                int surfaceH = (int)_currentTargetSize.height;
+                // Surface and world rect, not _currentTargetSize: during an
+                // offscreen pass that field holds the offscreen target's size,
+                // which is precisely the confusion these lines exist to rule out.
+                int surfaceW = Graphics.worldReferenceWidth;
+                int surfaceH = Graphics.worldReferenceHeight;
                 Viewport letterbox = _screenViewport.Value;
                 if (surfaceW != _lastTracedSurfaceWidth || surfaceH != _lastTracedSurfaceHeight ||
                     letterbox.Width != _lastTracedLetterboxWidth ||

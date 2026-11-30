@@ -328,12 +328,14 @@ namespace DuckGame
 #if ANDROID
                 // A target layer is composited with the world viewport, so its
                 // surface has to match that rect. Falling back to the 16:9
-                // letterbox here would compress the target horizontally.
-                if (Graphics.isWorldViewportBound)
+                // letterbox here would compress the target horizontally. If the
+                // reference is not available yet, keep the historical size
+                // rather than building a degenerate 1x1 target.
+                if (Graphics.isWorldViewportBound &&
+                    Graphics.worldReferenceWidth > 0 && Graphics.worldReferenceHeight > 0)
                 {
                     _target = new RenderTarget2D(
-                        Math.Max(Graphics.worldReferenceWidth, 1),
-                        Math.Max(Graphics.worldReferenceHeight, 1));
+                        Graphics.worldReferenceWidth, Graphics.worldReferenceHeight);
                     return;
                 }
 #endif

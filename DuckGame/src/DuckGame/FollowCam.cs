@@ -298,6 +298,7 @@ namespace DuckGame
             float num9 = left + border;
             float right0 = ((num8 + num9) / 2f);
             float right1 = ((num6 + num7) / 2f);
+#if ANDROID
             // The camera has to be widened by the aspect of the rect it is
             // projected into, so it comes from the world viewport rather than
             // Resolution.current: Apply() can run while a UI layer owns the
@@ -307,6 +308,13 @@ namespace DuckGame
             float right2 = Graphics.worldReferenceAspect;
             if (right2 < 16f / 9f)
                 right2 = 16f / 9f;
+#else
+            // Desktop keeps the window aspect exactly as before: the world is
+            // drawn into the whole window there, and worldReferenceAspect would
+            // be the centred 16:9 rect instead, which is a different number on
+            // any non-16:9 window (16:10, 4:3, ultrawide).
+            float right2 = Resolution.current.x / (float)Resolution.current.y;
+#endif
             float right3 = Math.Abs(num8 - num9);
             float right4 = Math.Abs(num6 - num7);
             if (lerpSpeed > 0.9f)

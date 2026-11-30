@@ -3,142 +3,48 @@ using System.Collections.Generic;
 using System.Globalization;
 using Android.Content;
 using Android.Graphics;
-using Android.OS;
 using Android.Views;
-using Sdl = SDL3.SDL;
+using DuckGame;
 
 namespace DuckGame.Android
 {
-    internal static class VirtualInput
-    {
-        private static readonly HashSet<Sdl.SDL_Scancode> Held = new HashSet<Sdl.SDL_Scancode>();
-        private static readonly Handler Handler = new Handler(Looper.MainLooper);
-
-        public static void SetKey(Sdl.SDL_Scancode scancode, bool down)
-        {
-            lock (Held)
-            {
-                if (down == Held.Contains(scancode))
-                {
-                    return;
-                }
-                if (down)
-                {
-                    Held.Add(scancode);
-                }
-                else
-                {
-                    Held.Remove(scancode);
-                }
-            }
-
-            var evt = new Sdl.SDL_Event();
-            evt.key.type = down
-                ? Sdl.SDL_EventType.SDL_EVENT_KEY_DOWN
-                : Sdl.SDL_EventType.SDL_EVENT_KEY_UP;
-            evt.key.scancode = scancode;
-            evt.key.key = 0;
-            evt.key.mod = Sdl.SDL_Keymod.SDL_KMOD_NONE;
-            evt.key.down = down;
-            evt.key.repeat = false;
-            evt.key.windowID = 0;
-            evt.key.which = 0;
-            Sdl.SDL_PushEvent(ref evt);
-        }
-
-        public static void ReleaseDelayed(Sdl.SDL_Scancode scancode)
-        {
-            Handler.PostDelayed(() => SetKey(scancode, false), 90);
-        }
-
-        public static void ReleaseAll()
-        {
-            List<Sdl.SDL_Scancode> copy;
-            lock (Held)
-            {
-                copy = new List<Sdl.SDL_Scancode>(Held);
-                Held.Clear();
-            }
-            foreach (Sdl.SDL_Scancode scancode in copy)
-            {
-                var evt = new Sdl.SDL_Event();
-                evt.key.type = Sdl.SDL_EventType.SDL_EVENT_KEY_UP;
-                evt.key.scancode = scancode;
-                evt.key.down = false;
-                Sdl.SDL_PushEvent(ref evt);
-            }
-        }
-
-        public static void SetStick(float x, float y)
-        {
-            float magnitude = (float)Math.Sqrt(x * x + y * y);
-            bool left = false;
-            bool right = false;
-            bool up = false;
-            bool down = false;
-
-            // Radial dead zone. The old per-axis 0.30 threshold made a
-            // shallow diagonal drop one axis (for example, only D instead of
-            // W+D). Quantize to eight directions so both axes are always
-            // emitted for diagonal octants.
-            if (magnitude >= 0.15f)
-            {
-                double angle = Math.Atan2(y, x);
-                int octant = (int)Math.Round(angle / (Math.PI / 4.0));
-                if (octant > 4)
-                {
-                    octant -= 8;
-                }
-                else if (octant < -4)
-                {
-                    octant += 8;
-                }
-
-                switch (octant)
-                {
-                    case 0: right = true; break;
-                    case 1: right = true; down = true; break;
-                    case 2: down = true; break;
-                    case 3: left = true; down = true; break;
-                    case 4:
-                    case -4: left = true; break;
-                    case -3: left = true; up = true; break;
-                    case -2: up = true; break;
-                    case -1: right = true; up = true; break;
-                }
-            }
-
-            SetKey(Sdl.SDL_Scancode.SDL_SCANCODE_A, left);
-            SetKey(Sdl.SDL_Scancode.SDL_SCANCODE_D, right);
-            SetKey(Sdl.SDL_Scancode.SDL_SCANCODE_W, up);
-            SetKey(Sdl.SDL_Scancode.SDL_SCANCODE_S, down);
-        }
-    }
-
     /// <summary>
-    /// Transparent touch overlay laid out the way mobile action games do it:
-    /// a thumb stick in the bottom-left, a circular icon cluster in the
-    /// bottom-right with a size hierarchy (the most-used action is the largest
-    /// and sits closest to the thumb), and pressed-state feedback.
+    /// The on-screen controls, laid out as an Xbox controller and injected as a
+    /// real gamepad through <see cref="TouchGamepad"/> rather than as synthetic
+    /// keyboard events.
     ///
-    /// Every key is drawn as a vector glyph rather than a text label, so the
-    /// overlay stays readable at small sizes and in any locale. EDIT mode still
-    /// shows the action name under each control.
+    /// Why a pad and not keys: Duck Game is gamepad-first. The same
+    /// <see cref="PadState"/> drives movement, jumping, shooting, every menu's
+    /// up/down/confirm/cancel, the lobby's "press Start to join", the button
+    /// glyphs the game draws, and the DEVICE DEFAULTS screen. Emulating the pad
+    /// therefore gets all of that for free, where the old keyboard emulation had
+    /// to fake each one separately and could not reach the menus at all.
+    ///
+    /// The left stick also drives menu navigation without any extra wiring:
+    /// InputProfile.UpdateStickPress turns stick deflection past 0.6 into
+    /// DPad presses, and MenuUp/MenuDown already fall back to Up/Down.
     /// </summary>
     internal sealed class VirtualControlsOverlay : View
     {
         private const string PrefsName = "duckgame_controls";
 
-        // Versioned so positions saved by the flat text-button layout are
-        // ignored rather than applied to this circular one. v4 added the
-        // ONLINE key, so older v3 layouts no longer describe the layout.
-        private const string KeyPrefix = "control_v4_";
+        // Versioned so a layout saved by the old stick-and-keys arrangement is
+        // ignored instead of scattering its controls over this one. v5 is the
+        // Xbox pad, and it is the only layout there is.
+        private const string KeyPrefix = "control_v5_";
+
+        // Dead zone for the analog stick, matching the threshold the game uses
+        // when it converts stick deflection into DPad presses
+        // (InputProfile.UpdateStickPress uses 0.6). Keeping them equal means the
+        // menu highlight and the stick agree about when a direction is held.
+        private const float StickDeadZone = 0.6f;
 
         private sealed class Control
         {
             public string Id;
             public string Label;
             public bool Stick;
+            public bool Round;
             public float BaseWidth;
             public float BaseHeight;
             public float CX;
@@ -171,9 +77,8 @@ namespace DuckGame.Android
         private readonly Paint _buttonFillPressed;
         private readonly Paint _buttonStroke;
         private readonly Paint _buttonStrokePressed;
-        private readonly Paint _iconStroke;
-        private readonly Paint _iconStrokePressed;
-        private readonly Paint _iconFill;
+        private readonly Paint _caption;
+        private readonly Paint _captionPressed;
         private readonly Paint _editLabel;
         private readonly Paint _selectedPaint;
         private readonly Paint _hintPaint;
@@ -192,17 +97,20 @@ namespace DuckGame.Android
         private float _dragDX;
         private float _dragDY;
 
-        private int _p1Pointer = -1;
-        private float _p1KnobX;
-        private float _p1KnobY;
+        // One pointer per stick, so both thumbs work at once.
+        private int _leftStickPointer = -1;
+        private int _rightStickPointer = -1;
+        private float _leftKnobX;
+        private float _leftKnobY;
+        private float _rightKnobX;
+        private float _rightKnobY;
 
         private bool _controlsEnabled = true;
 
         /// <summary>
         /// Master switch owned by the in-game OPTIONS -> ANDROID menu. When off
-        /// the overlay disappears and stops consuming touches, so an external
-        /// keyboard or a fully button-driven setup can claim every pixel.
-        /// The OTG auto-hide is a separate concern and lives in MainActivity.
+        /// the overlay disappears, stops consuming touches and stops feeding the
+        /// pad, so an external controller can claim the whole screen.
         ///
         /// Deliberately not called <c>Enabled</c>: View already has that
         /// property, and hiding it would leave the base view enabled while this
@@ -223,6 +131,12 @@ namespace DuckGame.Android
                     ReleaseAll();
                     _editMode = false;
                 }
+                // The pad stops feeding input immediately, and stops advertising
+                // itself when the option is off, so the game does not offer a
+                // player slot nothing can drive. While an external pad merely
+                // hides the overlay this stays enabled.
+                TouchGamepad.Active = value;
+                TouchGamepad.TouchControlsAllowed = value;
                 Visibility = value ? ViewStates.Visible : ViewStates.Gone;
                 Invalidate();
             }
@@ -270,24 +184,15 @@ namespace DuckGame.Android
             _buttonStrokePressed.SetStyle(Paint.Style.Stroke);
             _buttonStrokePressed.StrokeWidth = 4.5f;
 
-            _iconStroke = new Paint(PaintFlags.AntiAlias);
-            _iconStroke.Color = global::Android.Graphics.Color.Argb(240, 255, 255, 255);
-            _iconStroke.SetStyle(Paint.Style.Stroke);
-            _iconStroke.StrokeCap = Paint.Cap.Round;
-            _iconStroke.StrokeJoin = Paint.Join.Round;
-            _iconStroke.StrokeWidth = 4f;
+            // Button captions get their own paints: they set TextSize per button,
+            // and that must not leak into any other text drawn on the overlay.
+            _caption = new Paint(PaintFlags.AntiAlias);
+            _caption.Color = global::Android.Graphics.Color.Argb(240, 255, 255, 255);
+            _caption.TextAlign = Paint.Align.Center;
 
-            // Pressed icons must stay strokes: switching to a filled paint would
-            // make the line art vanish, since Fill draws nothing for an open path.
-            _iconStrokePressed = new Paint(PaintFlags.AntiAlias);
-            _iconStrokePressed.Color = global::Android.Graphics.Color.Argb(255, 255, 255, 255);
-            _iconStrokePressed.SetStyle(Paint.Style.Stroke);
-            _iconStrokePressed.StrokeCap = Paint.Cap.Round;
-            _iconStrokePressed.StrokeJoin = Paint.Join.Round;
-            _iconStrokePressed.StrokeWidth = 4f;
-
-            _iconFill = new Paint(PaintFlags.AntiAlias);
-            _iconFill.Color = global::Android.Graphics.Color.Argb(240, 255, 255, 255);
+            _captionPressed = new Paint(PaintFlags.AntiAlias);
+            _captionPressed.Color = global::Android.Graphics.Color.Argb(255, 255, 255, 255);
+            _captionPressed.TextAlign = Paint.Align.Center;
 
             _editLabel = new Paint(PaintFlags.AntiAlias);
             _editLabel.Color = global::Android.Graphics.Color.Argb(235, 255, 230, 120);
@@ -308,6 +213,11 @@ namespace DuckGame.Android
             _toolbarPaint.Color = global::Android.Graphics.Color.Argb(235, 255, 230, 120);
             _toolbarPaint.TextAlign = Paint.Align.Center;
             _toolbarPaint.TextSize = 24f;
+
+            // The pad exists from the moment the overlay does, so the game sees a
+            // connected controller at boot instead of after the first touch.
+            TouchGamepad.Connected = true;
+            TouchGamepad.Active = _controlsEnabled;
 
             SetWillNotDraw(false);
         }
@@ -384,19 +294,14 @@ namespace DuckGame.Android
         }
 
         /// <summary>
-        /// Mobile-game layout: stick bottom-left, action keys as a circular
-        /// diamond under the right thumb.
+        /// An Xbox controller, mirrored onto glass: left stick bottom-left, right
+        /// stick bottom-right, ABXY diamond above the right stick, shoulders
+        /// above those, and Start/Back at the top centre.
         ///
-        /// The cluster is anchored to the bottom-right corner and sized by
-        /// <em>frequency of use</em>, which is what makes a touch layout feel
-        /// right: SHOOT is the largest and closest to the resting thumb,
-        /// JUMP and GRAB are one step down, QUACK is smaller because it is a
-        /// taunt, and RAGDOLL is the smallest because it is situational. The
-        /// sizes give the thumb a size cue for what it is about to press.
-        ///
-        /// Geometry: SHOOT sits on the corner-facing point, QUACK opposite it,
-        /// JUMP above and GRAB below. RAGDOLL rides the free upper-left
-        /// diagonal so it never crowds queued presses.
+        /// The arrangement follows the physical pad rather than a generic
+        /// mobile-action layout because the game now receives a gamepad: matching
+        /// the hardware means the glyphs the game draws and the prompts it shows
+        /// describe controls that are actually where the player's thumbs are.
         /// </summary>
         private void BuildDefaultLayout()
         {
@@ -405,47 +310,68 @@ namespace DuckGame.Android
             float u = _dp * UiScale;
             float pad = Math.Max(10f * u, SafeWidth * 0.022f);
 
-            // --- movement stick, bottom-left -------------------------------
-            float stick = Math.Min(Math.Min(SafeHeight * 0.42f, 150f * u), SafeWidth * 0.26f);
+            // --- frames -----------------------------------------------------
+            float stick = Math.Min(Math.Min(SafeHeight * 0.34f, 132f * u), SafeWidth * 0.22f);
+            float buttonD = Math.Min(Math.Min(SafeHeight * 0.135f, 56f * u), SafeWidth * 0.10f);
             float stickR = stick / 2f;
-            AddStick("p1", "MOVE",
+            float buttonR = buttonD / 2f;
+
+            // --- left stick, bottom-left ------------------------------------
+            AddStick("lstick", "L STICK",
                 SafeLeft + pad + stickR,
                 SafeBottom - pad - stickR,
                 stick);
 
-            // --- action cluster, bottom-right ------------------------------
-            float shootD = Math.Min(Math.Min(SafeHeight * 0.185f, 68f * u), SafeWidth * 0.13f);
-            float jumpD = shootD * 0.94f;
-            float grabD = shootD * 0.88f;
-            float quackD = shootD * 0.78f;
-            float ragD = shootD * 0.66f;
+            // --- right stick, bottom-right ----------------------------------
+            // The right stick is not decorative: CowboyPistol aims with it, Vote
+            // uses it to pick a ballot, Duck.tounge points the tongue, and the
+            // editor pans the camera. It stays in the corner where the hardware
+            // has it.
+            AddStick("rstick", "R STICK",
+                SafeRight - pad - stickR,
+                SafeBottom - pad - stickR,
+                stick);
 
-            float step = shootD * 1.05f;              // diamond half-diagonal
-            float shootR = shootD / 2f;
-            float grabR = grabD / 2f;
+            // --- ABXY diamond, above the right stick -------------------------
+            // The whole diamond is lifted so that its lowest button (A) clears
+            // the stick's hit circle. That circle is large on a 20:9 phone
+            // (~190px radius), so the gap has to be computed rather than eyeballed:
+            // anchoring the diamond near the stick put A inside it and every A
+            // press became a stick drag. The diamond's own half-height is
+            // step + buttonR, and the clearance below it is one button radius plus
+            // padding, so the stick can never swallow the bottom button.
+            float diamondCX = SafeRight - pad - stickR - buttonR - pad * 0.9f;
+            float step = buttonD * 1.06f;
+            float diamondCY = SafeBottom - pad - stick - (step + buttonR) - pad * 0.5f;
 
-            // Anchor on the lowest circle (GRAB) so the cluster never pokes
-            // below the play band, then stack upwards.
-            float grabCY = SafeBottom - pad - grabR;
-            float cx = SafeRight - pad - shootR;      // SHOOT x, nearest the corner
-            float cy = grabCY - step;                 // SHOOT/QUACK row
+            AddButton("a", "A", diamondCX, diamondCY + step, buttonD, buttonD);
+            AddButton("b", "B", diamondCX + step, diamondCY, buttonD, buttonD);
+            AddButton("x", "X", diamondCX - step, diamondCY, buttonD, buttonD);
+            AddButton("y", "Y", diamondCX, diamondCY - step, buttonD, buttonD);
 
-            AddButton("shoot", "SHOOT", cx, cy, shootD, shootD);
-            AddButton("jump", "JUMP", cx, cy - step, jumpD, jumpD);
-            AddButton("grab", "GRAB", cx, cy + step, grabD, grabD);
-            AddButton("quack", "QUACK", cx - step, cy, quackD, quackD);
-            AddButton("ragdoll", "RAG", cx - step, cy - step, ragD, ragD);
+            // --- shoulders / triggers ---------------------------------------
+            // RB is ragdoll and LB is strafe. They are stacked just above the
+            // diamond's upper corners rather than above the whole diamond: that
+            // keeps them clear of the top button on a tall narrow play band and
+            // stops them reaching up into the START/BACK row at the top centre.
+            float shoulderW = buttonD * 1.18f;
+            float shoulderH = buttonD * 0.68f;
+            float diamondTop = diamondCY - step - buttonR;
+            float shoulderY = diamondTop - pad * 0.35f - shoulderH / 2f;
+            AddButton("rb", "RB", diamondCX + step, shoulderY, shoulderW, shoulderH);
+            AddButton("lb", "LB", diamondCX - step, shoulderY, shoulderW, shoulderH);
 
-            // --- online: PLAY ONLINE opens with MENU2 (Q on the keyboard
-            // profile). Without an external keyboard the LAN browser would be
-            // unreachable on touch, so it gets its own key. Parked in the top
-            // right: it is only pressed from the lobby, never mid-fight.
-            AddButton("lan", "ONLINE", SafeRight - pad - quackD / 2f,
-                SafeTop + pad + quackD / 2f, quackD, quackD);
-
-            // --- menu: top centre, clear of both thumbs -------------------
-            AddButton("menu", "MENU", (SafeLeft + SafeRight) / 2f,
-                SafeTop + pad + 22f * u + shootD * 0.32f, shootD * 0.82f, shootD * 0.82f);
+            // --- Start / Back, top centre -----------------------------------
+            // Start opens and closes the pause menu and is what joins a lobby
+            // slot. Back opens the second menu (PLAY ONLINE in the lobby),
+            // which is the one touch-only players could not reach before.
+            float menuW = buttonD * 0.92f;
+            float menuH = buttonD * 0.72f;
+            float menuY = SafeTop + pad + menuH / 2f;
+            AddButton("start", "START", (SafeLeft + SafeRight) / 2f - menuW * 0.20f, menuY,
+                menuW, menuH);
+            AddButton("back", "BACK", (SafeLeft + SafeRight) / 2f + menuW * 0.80f + pad * 0.4f,
+                menuY, menuW, menuH);
         }
 
         private void AddStick(string id, string label, float cx, float cy, float size)
@@ -455,6 +381,7 @@ namespace DuckGame.Android
                 Id = id,
                 Label = label,
                 Stick = true,
+                Round = true,
                 BaseWidth = size,
                 BaseHeight = size,
                 CX = cx,
@@ -468,6 +395,7 @@ namespace DuckGame.Android
             {
                 Id = id,
                 Label = label,
+                Round = false,
                 BaseWidth = width,
                 BaseHeight = height,
                 CX = cx,
@@ -530,7 +458,7 @@ namespace DuckGame.Android
         private void UpdateToolbarLayout()
         {
             // Toolbar lives inside the play band too, so RESET cannot overlap
-            // the MENU button when the window is wider than 16:9.
+            // the start button when the window is wider than 16:9.
             float margin = 12f * _dp;
             float top = margin + 35f * _dp;
             float cx = (SafeLeft + SafeRight) / 2f;
@@ -575,8 +503,10 @@ namespace DuckGame.Android
             {
                 ClampControl(control);
             }
-            _p1KnobX = ControlById("p1")?.CX ?? 0f;
-            _p1KnobY = ControlById("p1")?.CY ?? 0f;
+            _leftKnobX = ControlById("lstick")?.CX ?? 0f;
+            _leftKnobY = ControlById("lstick")?.CY ?? 0f;
+            _rightKnobX = ControlById("rstick")?.CX ?? 0f;
+            _rightKnobY = ControlById("rstick")?.CY ?? 0f;
         }
 
         private Control ControlById(string id)
@@ -615,7 +545,7 @@ namespace DuckGame.Android
                 {
                     RectF outline = control.Bounds;
                     outline.Inset(-9f, -9f);
-                    canvas.DrawCircle(control.CX, control.CY, control.Radius + 9f, _selectedPaint);
+                    canvas.DrawRoundRect(outline, 12f, 12f, _selectedPaint);
                 }
             }
 
@@ -653,12 +583,14 @@ namespace DuckGame.Android
                     _stickRing);
             }
 
+            bool left = control.Id == "lstick";
+            int pointer = left ? _leftStickPointer : _rightStickPointer;
             float knobX = control.CX;
             float knobY = control.CY;
-            if (!_editMode && _p1Pointer >= 0)
+            if (!_editMode && pointer >= 0)
             {
-                knobX = _p1KnobX;
-                knobY = _p1KnobY;
+                knobX = left ? _leftKnobX : _rightKnobX;
+                knobY = left ? _leftKnobY : _rightKnobY;
             }
             canvas.DrawCircle(knobX, knobY, radius * 0.40f, _stickKnob);
 
@@ -672,157 +604,81 @@ namespace DuckGame.Android
 
         private void DrawButton(Canvas canvas, Control control)
         {
-            float radius = control.Radius;
             bool down = _pressed.Contains(control.Id) && !_editMode;
+            RectF bounds = control.Bounds;
 
-            canvas.DrawCircle(control.CX, control.CY, radius,
-                down ? _buttonFillPressed : _buttonFill);
-            canvas.DrawCircle(control.CX, control.CY, radius,
-                down ? _buttonStrokePressed : _buttonStroke);
+            if (control.Round)
+            {
+                float radius = control.Radius;
+                canvas.DrawCircle(control.CX, control.CY, radius,
+                    down ? _buttonFillPressed : _buttonFill);
+                canvas.DrawCircle(control.CX, control.CY, radius,
+                    down ? _buttonStrokePressed : _buttonStroke);
+            }
+            else
+            {
+                float round = Math.Min(bounds.Width(), bounds.Height()) * 0.28f;
+                canvas.DrawRoundRect(bounds, round, round,
+                    down ? _buttonFillPressed : _buttonFill);
+                canvas.DrawRoundRect(bounds, round, round,
+                    down ? _buttonStrokePressed : _buttonStroke);
+            }
 
-            // Icons run oversized relative to the disc on purpose: on a phone
-            // the disc is mostly a hit target, while the glyph is what the
-            // player actually aims at.
-            DrawIcon(canvas, control.Id, control.CX, control.CY, radius * 1.42f, down);
+            DrawButtonFace(canvas, control, down);
 
             if (_editMode)
             {
                 _editLabel.TextSize = Math.Max(16f, 22f * control.Scale);
                 canvas.DrawText(control.Label, control.CX,
-                    control.CY + radius + _editLabel.TextSize + 4f * _dp, _editLabel);
+                    bounds.Bottom + _editLabel.TextSize + 4f * _dp, _editLabel);
             }
         }
 
         /// <summary>
-        /// Vector glyphs, one per action. Drawing them instead of shipping PNGs
-        /// keeps the overlay sharp at every density and makes the pressed state
-        /// a cheap repaint.
-        ///
-        /// <paramref name="size"/> is the glyph box; each icon is authored in a
-        /// -0.5..0.5 unit square so the shapes scale together.
+        /// Face buttons carry their Xbox letter so the label matches the glyph
+        /// the game itself draws for that button; shoulders and Start/Back carry
+        /// their short name. Text rather than artwork keeps it legible at any
+        /// density and needs no assets.
         /// </summary>
-        private void DrawIcon(Canvas canvas, string id, float cx, float cy, float size,
-            bool pressed)
+        private void DrawButtonFace(Canvas canvas, Control control, bool pressed)
         {
-            float s = size / 2f;
-            Paint stroke = pressed ? _iconStrokePressed : _iconStroke;
-            stroke.StrokeWidth = Math.Max(2f, size * 0.10f);
+            string caption = ButtonCaption(control.Id);
+            if (string.IsNullOrEmpty(caption))
+            {
+                return;
+            }
 
+            // Dedicated paints: reusing the icon paints would leak this text
+            // size and alignment into the vector glyphs drawn from them.
+            Paint text = pressed ? _captionPressed : _caption;
+            RectF bounds = control.Bounds;
+
+            // Fit to both axes. START/BACK are wide and short, the face letters
+            // are nearly square, so one fixed multiplier overflows one or the
+            // other depending on the control.
+            float byHeight = bounds.Height() * 0.60f;
+            float byWidth = bounds.Width() * 0.82f / Math.Max(1f, caption.Length) * 1.55f;
+            text.TextSize = Math.Max(11f, Math.Min(byHeight, byWidth));
+
+            float baseline = control.CY - (text.Descent() + text.Ascent()) / 2f;
+            canvas.DrawText(caption, control.CX, baseline, text);
+        }
+
+        private static string ButtonCaption(string id)
+        {
             switch (id)
             {
-                case "jump":
-                {
-                    // Upward chevron with a shaft: the platformer jump glyph.
-                    using (var p = new Path())
-                    {
-                        p.MoveTo(cx - s * 0.66f, cy + s * 0.06f);
-                        p.LineTo(cx, cy - s * 0.58f);
-                        p.LineTo(cx + s * 0.66f, cy + s * 0.06f);
-                        canvas.DrawPath(p, stroke);
-                    }
-                    canvas.DrawLine(cx, cy - s * 0.28f, cx, cy + s * 0.66f, stroke);
-                    break;
-                }
-
-                case "shoot":
-                {
-                    // Crosshair: ring, four ticks, centre dot.
-                    float r = s * 0.58f;
-                    canvas.DrawCircle(cx, cy, r, stroke);
-                    float t = s * 0.30f;
-                    canvas.DrawLine(cx, cy - r, cx, cy - r - t, stroke);
-                    canvas.DrawLine(cx, cy + r, cx, cy + r + t, stroke);
-                    canvas.DrawLine(cx - r, cy, cx - r - t, cy, stroke);
-                    canvas.DrawLine(cx + r, cy, cx + r + t, cy, stroke);
-                    canvas.DrawCircle(cx, cy, s * 0.11f, _iconFill);
-                    break;
-                }
-
-                case "grab":
-                {
-                    // Arrow dropping into an open scoop: pick up / grab.
-                    canvas.DrawArc(new RectF(cx - s * 0.70f, cy + s * 0.06f,
-                        cx + s * 0.70f, cy + s * 1.04f), 0f, 180f, false, stroke);
-                    canvas.DrawLine(cx, cy - s * 0.80f, cx, cy + s * 0.18f, stroke);
-                    using (var head = new Path())
-                    {
-                        head.MoveTo(cx - s * 0.34f, cy - s * 0.22f);
-                        head.LineTo(cx, cy + s * 0.18f);
-                        head.LineTo(cx + s * 0.34f, cy - s * 0.22f);
-                        canvas.DrawPath(head, stroke);
-                    }
-                    break;
-                }
-
-                case "quack":
-                {
-                    // Speaker cone plus sound waves: the "make noise" glyph.
-                    using (var cone = new Path())
-                    {
-                        cone.MoveTo(cx - s * 0.78f, cy - s * 0.22f);
-                        cone.LineTo(cx - s * 0.34f, cy - s * 0.22f);
-                        cone.LineTo(cx + s * 0.02f, cy - s * 0.62f);
-                        cone.LineTo(cx + s * 0.02f, cy + s * 0.62f);
-                        cone.LineTo(cx - s * 0.34f, cy + s * 0.22f);
-                        cone.LineTo(cx - s * 0.78f, cy + s * 0.22f);
-                        cone.Close();
-                        canvas.DrawPath(cone, stroke);
-                    }
-                    canvas.DrawArc(new RectF(cx - s * 0.30f, cy - s * 0.50f,
-                        cx + s * 0.44f, cy + s * 0.50f), -50f, 100f, false, stroke);
-                    canvas.DrawArc(new RectF(cx - s * 0.24f, cy - s * 0.86f,
-                        cx + s * 0.92f, cy + s * 0.86f), -46f, 92f, false, stroke);
-                    break;
-                }
-
-                case "ragdoll":
-                {
-                    // Rotating arrow: tumble / ragdoll flip.
-                    float r = s * 0.62f;
-                    canvas.DrawArc(new RectF(cx - r, cy - r, cx + r, cy + r),
-                        40f, 265f, false, stroke);
-                    // Arrowhead at the open end of the arc (~40 degrees).
-                    double a = 40.0 * Math.PI / 180.0;
-                    float tipX = cx + (float)Math.Cos(a) * r;
-                    float tipY = cy + (float)Math.Sin(a) * r;
-                    using (var head = new Path())
-                    {
-                        head.MoveTo(tipX - s * 0.30f, tipY - s * 0.16f);
-                        head.LineTo(tipX, tipY);
-                        head.LineTo(tipX - s * 0.06f, tipY + s * 0.34f);
-                        canvas.DrawPath(head, stroke);
-                    }
-                    break;
-                }
-
-                case "menu":
-                {
-                    // Hamburger: opens the in-game menu.
-                    for (int i = -1; i <= 1; i++)
-                    {
-                        float y = cy + i * s * 0.46f;
-                        canvas.DrawLine(cx - s * 0.62f, y, cx + s * 0.62f, y, stroke);
-                    }
-                    break;
-                }
-
-                case "lan":
-                {
-                    // Globe with a meridian: PLAY ONLINE / LAN browser.
-                    float r = s * 0.60f;
-                    canvas.DrawCircle(cx, cy, r, stroke);
-                    canvas.DrawLine(cx - r, cy, cx + r, cy, stroke);
-                    using (var meridian = new Path())
-                    {
-                        meridian.MoveTo(cx, cy - r);
-                        meridian.CubicTo(cx + r * 0.62f, cy - r * 0.5f,
-                            cx + r * 0.62f, cy + r * 0.5f, cx, cy + r);
-                        meridian.CubicTo(cx - r * 0.62f, cy + r * 0.5f,
-                            cx - r * 0.62f, cy - r * 0.5f, cx, cy - r);
-                        canvas.DrawPath(meridian, stroke);
-                    }
-                    break;
-                }
+                case "a": return "A";
+                case "b": return "B";
+                case "x": return "X";
+                case "y": return "Y";
+                // Bumper labels sit on a wide, short button, so the font is
+                // scaled from the height there and the caption stays short.
+                case "lb": return "LB";
+                case "rb": return "RB";
+                case "start": return "START";
+                case "back": return "BACK";
+                default: return string.Empty;
             }
         }
 
@@ -878,20 +734,29 @@ namespace DuckGame.Android
                 return HandleEditDown(pointerId, x, y);
             }
 
-            Control stick = ControlById("p1");
-            if (stick != null && _p1Pointer < 0 && Hits(stick, x, y))
+            Control leftStick = ControlById("lstick");
+            if (leftStick != null && _leftStickPointer < 0 && Hits(leftStick, x, y))
             {
-                _p1Pointer = pointerId;
-                UpdateStick(x, y);
+                _leftStickPointer = pointerId;
+                UpdateStick(leftStick, x, y);
                 return true;
             }
+
+            Control rightStick = ControlById("rstick");
+            if (rightStick != null && _rightStickPointer < 0 && Hits(rightStick, x, y))
+            {
+                _rightStickPointer = pointerId;
+                UpdateStick(rightStick, x, y);
+                return true;
+            }
+
             foreach (Control control in _controls)
             {
                 if (!control.Stick && Hits(control, x, y))
                 {
                     _buttonPointers[pointerId] = control;
                     _pressed.Add(control.Id);
-                    VirtualInput.SetKey(ScancodeFor(control.Id), true);
+                    TouchGamepad.SetButton(ButtonFor(control.Id), true);
                     Invalidate();
                     return true;
                 }
@@ -949,9 +814,13 @@ namespace DuckGame.Android
                 return;
             }
 
-            if (pointerId == _p1Pointer)
+            if (pointerId == _leftStickPointer)
             {
-                UpdateStick(x, y);
+                UpdateStick(ControlById("lstick"), x, y);
+            }
+            else if (pointerId == _rightStickPointer)
+            {
+                UpdateStick(ControlById("rstick"), x, y);
             }
         }
 
@@ -967,16 +836,24 @@ namespace DuckGame.Android
                 return;
             }
 
-            if (pointerId == _p1Pointer)
+            if (pointerId == _leftStickPointer)
             {
-                _p1Pointer = -1;
-                VirtualInput.SetStick(0f, 0f);
+                _leftStickPointer = -1;
+                // Only the released stick is zeroed; a thumb still holding the
+                // other one keeps its axis.
+                TouchGamepad.SetStick(true, Vec2.Zero);
+                Invalidate();
+            }
+            if (pointerId == _rightStickPointer)
+            {
+                _rightStickPointer = -1;
+                TouchGamepad.SetStick(false, Vec2.Zero);
                 Invalidate();
             }
             if (_buttonPointers.TryGetValue(pointerId, out Control control))
             {
                 _pressed.Remove(control.Id);
-                VirtualInput.ReleaseDelayed(ScancodeFor(control.Id));
+                TouchGamepad.SetButton(ButtonFor(control.Id), false);
                 _buttonPointers.Remove(pointerId);
                 Invalidate();
             }
@@ -984,17 +861,15 @@ namespace DuckGame.Android
 
         private void ReleaseAll()
         {
-            _p1Pointer = -1;
+            _leftStickPointer = -1;
+            _rightStickPointer = -1;
             _dragging = null;
             _dragPointer = -1;
-            foreach (Control control in _buttonPointers.Values)
-            {
-                _pressed.Remove(control.Id);
-                VirtualInput.SetKey(ScancodeFor(control.Id), false);
-            }
             _buttonPointers.Clear();
             _pressed.Clear();
-            VirtualInput.SetStick(0f, 0f);
+            // One call clears buttons, both sticks and both triggers, so a
+            // half-released state cannot survive a pause or a hidden overlay.
+            TouchGamepad.ReleaseAll();
             Invalidate();
         }
 
@@ -1004,7 +879,14 @@ namespace DuckGame.Android
             _selected = null;
             _dragging = null;
             _dragPointer = -1;
-            if (!_editMode)
+            if (_editMode)
+            {
+                // Editing moves controls around; letting the pad keep sending
+                // movement would fight the drag, and a button held when EDIT is
+                // tapped would otherwise stay held.
+                ReleaseAll();
+            }
+            else
             {
                 SaveLayout();
             }
@@ -1022,14 +904,13 @@ namespace DuckGame.Android
             Invalidate();
         }
 
-        private void UpdateStick(float x, float y)
+        private void UpdateStick(Control control, float x, float y)
         {
-            Control control = ControlById("p1");
             if (control == null)
             {
                 return;
             }
-            float radius = control.Bounds.Width() / 2f;
+            float radius = control.Radius;
             float dx = x - control.CX;
             float dy = y - control.CY;
             float length = (float)Math.Sqrt(dx * dx + dy * dy);
@@ -1038,35 +919,72 @@ namespace DuckGame.Android
                 dx = dx / length * radius;
                 dy = dy / length * radius;
             }
-            _p1KnobX = control.CX + dx;
-            _p1KnobY = control.CY + dy;
+
+            bool left = control.Id == "lstick";
+            if (left)
+            {
+                _leftKnobX = control.CX + dx;
+                _leftKnobY = control.CY + dy;
+            }
+            else
+            {
+                _rightKnobX = control.CX + dx;
+                _rightKnobY = control.CY + dy;
+            }
             Invalidate();
-            VirtualInput.SetStick(dx / radius, dy / radius);
+
+            // Normalised to -1..1. The negation is required: touch coordinates
+            // grow downwards while the pad convention is up = +Y. Evidence:
+            // XInputPad copies FNA's ThumbSticks straight through without
+            // flipping, and InputProfile.UpdateStickPress reads +Y as DPadUp, so
+            // the game's sticks are up-positive. DInputPad negates the same raw
+            // axis for the same reason.
+            Vec2 vector = new Vec2(dx / radius, -(dy / radius));
+            if (vector.length < StickDeadZone)
+            {
+                vector = Vec2.Zero;
+            }
+
+            if (left)
+            {
+                TouchGamepad.SetStick(true, vector);
+            }
+            else
+            {
+                TouchGamepad.SetStick(false, vector);
+            }
         }
 
         private bool Hits(Control control, float x, float y)
         {
-            float radius = control.Radius;
-            // Circular hit area with a small slop: a forgiving multiplier would
-            // let the stick swallow presses aimed at the keys just above it.
-            float slop = control.Stick ? 0f : Math.Max(6f, radius * 0.10f);
-            return Distance(x, y, control.CX, control.CY) <= radius + slop;
+            float slop = control.Stick ? 0f : Math.Max(6f, control.Radius * 0.10f);
+            RectF bounds = control.Bounds;
+            if (control.Round)
+            {
+                return Distance(x, y, control.CX, control.CY) <= control.Radius + slop;
+            }
+            return x >= bounds.Left - slop && x <= bounds.Right + slop &&
+                   y >= bounds.Top - slop && y <= bounds.Bottom + slop;
         }
 
-        private static Sdl.SDL_Scancode ScancodeFor(string id)
+        /// <summary>
+        /// One Xbox button per on-screen control. These are the same values the
+        /// game maps for an Xbox pad in Input.cs, so the touch overlay and a real
+        /// controller are indistinguishable downstream.
+        /// </summary>
+        private static PadButton ButtonFor(string id)
         {
             switch (id)
             {
-                case "menu": return Sdl.SDL_Scancode.SDL_SCANCODE_ESCAPE;
-                case "jump": return Sdl.SDL_Scancode.SDL_SCANCODE_SPACE;
-                case "shoot": return Sdl.SDL_Scancode.SDL_SCANCODE_H;
-                case "grab": return Sdl.SDL_Scancode.SDL_SCANCODE_G;
-                case "quack": return Sdl.SDL_Scancode.SDL_SCANCODE_E;
-                case "ragdoll": return Sdl.SDL_Scancode.SDL_SCANCODE_F;
-                // Triggers.Menu2 on the "KEYBOARD P1" profile, which is what the
-                // lobby listens to for PLAY ONLINE.
-                case "lan": return Sdl.SDL_Scancode.SDL_SCANCODE_Q;
-                default: return Sdl.SDL_Scancode.SDL_SCANCODE_UNKNOWN;
+                case "a": return PadButton.A;
+                case "b": return PadButton.B;
+                case "x": return PadButton.X;
+                case "y": return PadButton.Y;
+                case "lb": return PadButton.LeftShoulder;
+                case "rb": return PadButton.RightShoulder;
+                case "start": return PadButton.Start;
+                case "back": return PadButton.Back;
+                default: return 0;
             }
         }
 

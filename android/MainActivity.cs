@@ -142,22 +142,19 @@ namespace DuckGame.Android
         /// <summary>
         /// Puts the game into true fullscreen.
         ///
-        /// A 2640x1216 screenshot showed the status bar still drawn over the
-        /// game: rows 0..52 were black with the clock and battery in them, and
-        /// the game surface started at row 53. Setting View.SystemUiVisibility
-        /// alone was not doing it, because that path is deprecated and no longer
-        /// reliably hides the bar.
+        /// The minimum supported API is 35 (Android 15), so this uses only the
+        /// modern insets API: WindowInsetsController is available from API 30
+        /// and is the supported way to hide the status and navigation bars.
         ///
-        /// Two mechanisms, because neither covers every API level:
+        /// The legacy path this used to carry is gone with the API 24..29
+        /// fallback. View.SystemUiVisibility was deprecated in API 30 and
+        /// Window.SetDecorFitsSystemWindows became a no-op on API 35+ (the
+        /// platform behaves as if it were false, which is the edge-to-edge
+        /// layout this wants anyway), so calling either would only produce
+        /// obsolete-API warnings for no effect.
         ///
-        ///   WindowInsetsController (API 30+) is the supported way to hide the
-        ///   status and navigation bars. Its Beat system UI visibility flags
-        ///   make the bars come back only as a translucent swipe-in overlay
-        ///   instead of relayouting the game.
-        ///
-        ///   WindowManagerFlags.Fullscreen plus the legacy system-UI flags are
-        ///   the fallback for API 24..29, where WindowInsetsController does not
-        ///   exist.
+        /// SystemBarsBehavior is ShowTransientBarsBySwipe, so a swipe from the
+        /// edge reveals a translucent overlay instead of relayouting the game.
         ///
         /// The manifest also declares android:appCategory="game", which is what
         /// makes the system treat the app as a game (game mode, and OEM shells
@@ -170,42 +167,19 @@ namespace DuckGame.Android
                 return;
             }
 
-            // FLAG_FULLSCREEN hides the status bar and lets the surface own the
-            // whole window. The layout flags stop the decor from being inset.
-            Window.AddFlags(
-                global::Android.Views.WindowManagerFlags.Fullscreen |
-                global::Android.Views.WindowManagerFlags.LayoutNoLimits |
-                global::Android.Views.WindowManagerFlags.LayoutInScreen);
-
-            if ((int)Build.VERSION.SdkInt >= 30)
+            global::Android.Views.IWindowInsetsController controller = Window.InsetsController;
+            if (controller == null)
             {
-                global::Android.Views.IWindowInsetsController controller =
-                    Window.InsetsController;
-                if (controller != null)
-                {
-                    // Edge-to-edge: the game draws behind the bars before they
-                    // retract, so there is no resize flash. Deprecated on newer
-                    // API levels but harmless there -- VANILLA_ICE_CREAM and up
-                    // behave as if it were false anyway.
-                    Window.SetDecorFitsSystemWindows(false);
-                    controller.Hide(
-                        global::Android.Views.WindowInsets.Type.StatusBars() |
-                        global::Android.Views.WindowInsets.Type.NavigationBars());
-                    // SystemBarsBehavior is exposed as int, not as the enum, so
-                    // the value has to be cast explicitly.
-                    controller.SystemBarsBehavior =
-                        (int)global::Android.Views.WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
-                    return;
-                }
+                return;
             }
 
-            Window.DecorView.SystemUiVisibility = (global::Android.Views.StatusBarVisibility)(
-                global::Android.Views.SystemUiFlags.LayoutStable |
-                global::Android.Views.SystemUiFlags.LayoutHideNavigation |
-                global::Android.Views.SystemUiFlags.LayoutFullscreen |
-                global::Android.Views.SystemUiFlags.HideNavigation |
-                global::Android.Views.SystemUiFlags.Fullscreen |
-                global::Android.Views.SystemUiFlags.ImmersiveSticky);
+            controller.Hide(
+                global::Android.Views.WindowInsets.Type.StatusBars() |
+                global::Android.Views.WindowInsets.Type.NavigationBars());
+            // SystemBarsBehavior is exposed as int, not as the enum, so the
+            // value has to be cast explicitly.
+            controller.SystemBarsBehavior =
+                (int)global::Android.Views.WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
         }
 
         private void CreateVirtualControls()
@@ -321,15 +295,9 @@ namespace DuckGame.Android
                         continue;
                     }
 
-                    bool isExternal;
-                    if (Build.VERSION.SdkInt >= BuildVersionCodes.Q)
-                    {
-                        isExternal = device.IsExternal;
-                    }
-                    else
-                    {
-                        isExternal = true;
-                    }
+                    // InputDevice.IsExternal is API 29+; the minimum is 35, so the
+                    // "assume external" fallback for older devices is dead code.
+                    bool isExternal = device.IsExternal;
 
                     if (isExternal)
                     {
@@ -500,28 +468,31 @@ namespace DuckGame.Android
                 // the panel, so the host supplies the real drawable size for
                 // MonoMain to size the game with.
                 //
-                // Order matters: this runs from Main(), which SDLActivity calls
-                // before the first layout pass, so DecorView.Width is still 0
-                // there. RealDisplayMetrics reflects the current rotation and is
-                // available that early, so it is consulted first and the decor
-                // view only refines it once it actually has a size.
+                // This runs from Main(), which SDLActivity calls before the
+                // first layout pass, so DecorView.Width is still 0 there. The
+                // window metrics do not depend on layout and are correct that
+                // early, so they are consulted first.
                 int surfaceWidth = 0;
                 int surfaceHeight = 0;
-                // GetRealMetrics is deprecated from API 30 but still returns the
-                // panel for this activity and is what the device report was
-                // captured with. WindowMetrics would be the supported call, but
-                // this binding exposes it on the concrete WindowManager only and
-                // the interface used here (IWindowManager) has no such member,
-                // so using it broke the build. The fallbacks below cover the
-                // case where it reports nothing.
+                // WindowManager.CurrentWindowMetrics is the API 30+ replacement
+                // for Display.GetRealMetrics, which is deprecated from API 31.
+                // The binding exposes it as a *property* on IWindowManager, not
+                // as a getCurrentWindowMetrics() method -- the earlier attempt
+                // used the Java method name and failed to compile.
                 try
                 {
-                    DisplayMetrics real = new DisplayMetrics();
-                    WindowManager?.DefaultDisplay?.GetRealMetrics(real);
-                    if (real.WidthPixels > 0 && real.HeightPixels > 0)
+                    if (WindowManager != null)
                     {
-                        surfaceWidth = real.WidthPixels;
-                        surfaceHeight = real.HeightPixels;
+                        // Fully qualified: inside DuckGame.Android the name
+                        // Android.Graphics.Rect would resolve to a nested
+                        // namespace that does not exist.
+                        global::Android.Graphics.Rect bounds =
+                            WindowManager.CurrentWindowMetrics.Bounds;
+                        if (bounds.Width() > 0 && bounds.Height() > 0)
+                        {
+                            surfaceWidth = bounds.Width();
+                            surfaceHeight = bounds.Height();
+                        }
                     }
                 }
                 catch
@@ -562,9 +533,10 @@ namespace DuckGame.Android
                     surfaceHeight = 1080;
                 }
                 // Rotation safety: the game is landscape-only, so the long edge is
-                // the width. GetRealMetrics already reports post-rotation values,
-                // but normalise anyway so a device that reports portrait cannot
-                // hand the renderer a portrait surface.
+                // the width. CurrentWindowMetrics already reports post-rotation
+                // values, and the fallbacks below may not, so normalise anyway so
+                // a device that reports portrait cannot hand the renderer a
+                // portrait surface.
                 if (surfaceHeight > surfaceWidth)
                 {
                     int swap = surfaceWidth;
@@ -676,16 +648,10 @@ namespace DuckGame.Android
                 {
                     return null;
                 }
-                if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
-                {
-                    if (!global::Android.OS.Environment.IsExternalStorageManager)
-                    {
-                        return null;
-                    }
-                }
-                else if (CheckSelfPermission(
-                             global::Android.Manifest.Permission.WriteExternalStorage) !=
-                         global::Android.Content.PM.Permission.Granted)
+                // API 30+ answers this with IsExternalStorageManager; the legacy
+                // WriteExternalStorage check is unreachable now that the minimum
+                // is 35, and the manifest no longer declares that permission.
+                if (!global::Android.OS.Environment.IsExternalStorageManager)
                 {
                     return null;
                 }

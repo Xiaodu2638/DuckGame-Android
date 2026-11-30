@@ -7,9 +7,9 @@
     <ApplicationId>com.duckgame.rebuilt</ApplicationId>
     <AssemblyVersion>1.1.8175.33388</AssemblyVersion>
     <ApplicationTitle>Duck Game Rebuilt</ApplicationTitle>
-    <ApplicationVersion>28</ApplicationVersion>
-    <ApplicationDisplayVersion>1.4.8.5-android.28</ApplicationDisplayVersion>
-    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <ApplicationVersion>29</ApplicationVersion>
+    <ApplicationDisplayVersion>1.4.8.5-android.29</ApplicationDisplayVersion>
+    <SupportedOSPlatformVersion>35</SupportedOSPlatformVersion>
     <!-- SDK/JDK locations come from the environment: set ANDROID_HOME,
          ANDROID_NDK_HOME and JAVA_HOME, or pass -p: on the command line. -->
     <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == ''">$(ANDROID_HOME)</AndroidSdkDirectory>
@@ -26,7 +26,40 @@
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
     <DefineConstants>$(DefineConstants);ANDROID</DefineConstants>
-    <NoWarn>$(NoWarn);CS0618;CS0649;CS0169;CS0414;CS0219;CS0162;CS0067;CS0108;CS0114;CS0168;CS1998;CS8509;CS8600;CS8602;CS8604;CS8625;SYSLIB0011;CA1416;CA2022;XA4211;XA4301;XA5300</NoWarn>
+    <!--
+      Warning policy: the port's own sources (android/, build/Stubs/) have to
+      build clean, and they do. Everything below suppresses warnings that come
+      from the vendored upstream tree (DuckGame/, Steam/) or from the toolchain,
+      where fixing them means diverging from upstream for no runtime gain.
+
+      Deliberately NOT suppressed, so a regression here stays visible:
+        CA1422  obsolete-on-platform API. It was firing on
+                SetDecorFitsSystemWindows and GetRealMetrics while minSdk was 24;
+                both were replaced with modern equivalents, so this must stay 0.
+        CS8981  all-lower-case type name. The one in build/Stubs is suppressed
+                at its declaration with #pragma instead of project wide.
+
+      Upstream codes, grouped by why they cannot be fixed here:
+        CS8632                  nullable annotation outside a nullable context
+                                (the project sets Nullable=disable to match
+                                upstream)
+        CS0642 CS0660 CS0661    empty statement / Equals-GetHashCode contracts in
+        CS8073 CS8500 CS8524    vendored code
+        CS1572 CS1574 CS1587    doc comment mismatches
+        CS1711 CS1717 CS0419 CS0109 CS0472
+        IL3000                  Assembly.Location in a single-file app; upstream
+                                uses it throughout for mod loading
+        SYSLIB0006              Thread.Abort, unsupported on Android by design
+        SYSLIB0014              WebClient in the Workshop browser
+        SYSLIB0022              RijndaelManaged in profile crypto
+        SYSLIB0032 SYSLIB0037 SYSLIB0051 SYSLIB0011
+        CA2200                  rethrow loses stack; upstream style
+        CA1416 CA2022           platform/inexact-arithmetic in shared code
+        XA4211 XA4301 XA5300    Android SDK level and packaging notes
+
+      (Note: XML comments cannot contain a double hyphen, hence the phrasing.)
+    -->
+    <NoWarn>$(NoWarn);CS0618;CS0649;CS0169;CS0414;CS0219;CS0162;CS0067;CS0108;CS0114;CS0168;CS1998;CS8509;CS8600;CS8602;CS8604;CS8625;SYSLIB0011;CA1416;CA2022;XA4211;XA4301;XA5300;CS8632;CS0642;CS0660;CS0661;CS8073;CS8500;CS8524;CS1572;CS1574;CS1587;CS1711;CS1717;CS0419;CS0109;CS0472;IL3000;SYSLIB0006;SYSLIB0014;SYSLIB0022;SYSLIB0032;SYSLIB0037;SYSLIB0051;CA2200</NoWarn>
     <BaseIntermediateOutputPath>obj\Android\</BaseIntermediateOutputPath>
     <BaseOutputPath>bin\Android\</BaseOutputPath>
     <AndroidUseAssemblyStore>false</AndroidUseAssemblyStore>

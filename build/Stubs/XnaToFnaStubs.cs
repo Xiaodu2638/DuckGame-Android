@@ -150,7 +150,16 @@ namespace MonoMod.Utils
 }
 
 // Original XnaToFna helper used by the desktop mod relinker.
+//
+// The name is all lower case, which CS8981 warns about because such names may
+// become reserved for the language. Renaming is not possible from here: upstream
+// ModLoader.cs both declares a local `really really = new really { ... }` and
+// passes `really.ScanPath` as a predicate, so the type name is load-bearing.
+// Suppressed locally instead of project-wide so the warning still fires if a
+// different all-lower-case type appears.
+#pragma warning disable CS8981
 public class really
+#pragma warning restore CS8981
 {
     public AssemblyName name;
     public bool ScanPath(XnaToFna.XnaToFnaMapping mapping) => false;

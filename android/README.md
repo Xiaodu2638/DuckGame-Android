@@ -12,7 +12,11 @@ https://github.com/Xiaodu2638/DuckGame-Android/releases
 
 ## 安装
 
-要求 Android 7.0+（minSdk 24）、arm64-v8a。APK 约 228 MB。
+要求 **Android 15+（minSdk 35）**、arm64-v8a。APK 约 228 MB。
+
+> minSdk 从 24 提到了 35。Android 14 及更早的设备装不上，这是刻意的取舍：移植只
+> 维护一条现代 API 路径，`SystemUiVisibility`、`GetRealMetrics` 这类为旧系统写的
+> 分支已经删掉，代码里不再有按 `Build.VERSION.SdkInt` 判断的死分支。
 
 从 Releases 下载 `DuckGameRebuilt-Android-<N>-arm64.apk` 后：
 
@@ -57,15 +61,28 @@ adb install -r DuckGameRebuilt-Android-26-arm64.apk
 `android:appCategory="game"`，系统据此按游戏处理（游戏模式、部分 ROM 对游戏隐藏
 自身通知）。
 
-运行时再把状态栏和导航栏收起来，两套机制覆盖不同 API 版本：
+运行时再把状态栏和导航栏收起来，只用一条现代路径：
 
-| API | 机制 |
-|---|---|
-| 30+ | `Window.InsetsController.Hide(StatusBars \| NavigationBars)`，配合 `SetDecorFitsSystemWindows(false)` 做 edge-to-edge，隐藏时不会触发 relayout 闪烁 |
-| 24–29 | `WindowManagerFlags.Fullscreen` + `DecorView.SystemUiVisibility` 的 `ImmersiveSticky` |
+```csharp
+Window.InsetsController.Hide(
+    WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
+InsetsController.SystemBarsBehavior =
+    (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+```
+
+`WindowInsetsController` 是 API 30+ 的正式 API。既然最低版本是 35，就没有旧路径
+了：`View.SystemUiVisibility`（API 30 废弃）和为 API 24–29 写的
+`WindowManagerFlags.Fullscreen` 回退都已删除；`Window.SetDecorFitsSystemWindows`
+在 API 35+ 被平台忽略（行为等同于 `false`，也就是这里想要的 edge-to-edge），所以
+也不再调用它。
 
 `SystemBarsBehavior` 设为 `ShowTransientBarsBySwipe`：从边缘滑出时只显示半透明浮层，
 不会把游戏压缩。窗口失焦回来（`OnWindowFocusChanged`）会重新收起。
+
+面板尺寸用 `WindowManager.CurrentWindowMetrics.Bounds` 取。注意绑定里它是**属性**
+而不是 Java 的 `getCurrentWindowMetrics()` 方法——按 Java 方法名写会编译失败；
+另外在 `DuckGame.Android` 命名空间内必须写 `global::Android.Graphics.Rect`，
+否则 `Android.Graphics` 会被解析成不存在的嵌套命名空间。
 
 ## OPTIONS → ANDROID
 
@@ -336,6 +353,26 @@ secrets，CI 里解码复用同一个文件。在那之前 `android/UpdateChecke
 
 移植相关的行为在共享代码里一律用 `#if ANDROID` 包起来，保持上游源码可对比。
 新增 Android 改动请继续这么写。
+
+## 编译警告
+
+移植自己的代码（`android/`、`build/Stubs/`）**零警告**，上游 vendored 代码的警告在
+`DuckGame.Android.csproj` 的 `NoWarn` 里按码屏蔽。
+
+两类是有意**不**屏蔽的，回归时会立刻暴露：
+
+| 码 | 原因 |
+|---|---|
+| `CA1422` | 调用了在支持的平台上已废弃的 API。minSdk 还是 24 时它指向 `SetDecorFitsSystemWindows` 和 `GetRealMetrics`；两者都已换成现代等价物，所以这里必须保持 0 |
+| `CS8981` | 全小写的类型名。`build/Stubs` 里那一个在声明处用 `#pragma` 局部抑制，而不是项目级屏蔽 |
+
+上游那些属于「2014 年的代码遇上 .NET 10 分析器」：`CS8632`（可空标注）、`IL3000`
+（单文件下的 `Assembly.Location`）、`SYSLIB0014`（`WebClient`）、`SYSLIB0006`
+（`Thread.Abort`）、`CS0642`（空语句）等。修它们意味着大范围改动 vendored 源码，
+与上游 diff 变大却没有任何运行时收益，所以按码屏蔽并在 csproj 里注明每条的来源。
+
+> 这些警告的数量和上游快照是否过旧**没有关系**：`DuckGame/src/` 主体是原版 Duck
+> Game 的反编译源码，上游一直原样保留，即使今天同步最新上游，这批警告也一个不少。
 
 ## 已知问题 / 下一步
 

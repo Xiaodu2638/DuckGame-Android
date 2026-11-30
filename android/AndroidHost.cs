@@ -146,14 +146,10 @@ namespace DuckGame.Android
         {
             try
             {
-                if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
-                {
-                    return global::Android.OS.Environment.IsExternalStorageManager;
-                }
-                Activity activity = Current;
-                return activity != null && activity.CheckSelfPermission(
-                           global::Android.Manifest.Permission.WriteExternalStorage) ==
-                       global::Android.Content.PM.Permission.Granted;
+                // minSdk is 35, so IsExternalStorageManager is always the right
+                // question; the pre-R permission check would ask for a permission
+                // the manifest no longer declares.
+                return global::Android.OS.Environment.IsExternalStorageManager;
             }
             catch
             {
@@ -172,22 +168,14 @@ namespace DuckGame.Android
                 }
                 try
                 {
-                    if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
-                    {
-                        activity.StartActivity(new Intent(
-                            global::Android.Provider.Settings.ActionManageAppAllFilesAccessPermission,
-                            global::Android.Net.Uri.Parse("package:" + activity.PackageName)));
-                    }
-                    else
-                    {
-                        activity.RequestPermissions(
-                            new[] { global::Android.Manifest.Permission.WriteExternalStorage }, 1001);
-                    }
+                    activity.StartActivity(new Intent(
+                        global::Android.Provider.Settings.ActionManageAppAllFilesAccessPermission,
+                        global::Android.Net.Uri.Parse("package:" + activity.PackageName)));
                 }
                 catch (Exception e)
                 {
                     Log.Warn(Tag, "Could not open storage settings: " + e.Message);
-                    Toast.MakeText(activity, "鎵撳紑瀛樺偍鏉冮檺璁剧疆澶辫触: " + e.Message,
+                    Toast.MakeText(activity, "Could not open storage settings: " + e.Message,
                         ToastLength.Long)?.Show();
                 }
             });

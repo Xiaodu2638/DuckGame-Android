@@ -466,20 +466,41 @@ namespace DuckGame.Android
 
                 // SDL's adapter mode on Android is a virtual desktop size, not
                 // the panel, so the host supplies the real drawable size for
-                // MonoMain to size the game with. Fall back to the decor view,
-                // then to resources, so this is never zero.
+                // MonoMain to size the game with.
+                //
+                // Order matters: this runs from Main(), which SDLActivity calls
+                // before the first layout pass, so DecorView.Width is still 0
+                // there. RealDisplayMetrics reflects the current rotation and is
+                // available that early, so it is consulted first and the decor
+                // view only refines it once it actually has a size.
                 int surfaceWidth = 0;
                 int surfaceHeight = 0;
                 try
                 {
-                    if (Window?.DecorView != null)
+                    DisplayMetrics real = new DisplayMetrics();
+                    WindowManager?.DefaultDisplay?.GetRealMetrics(real);
+                    if (real.WidthPixels > 0 && real.HeightPixels > 0)
                     {
-                        surfaceWidth = Window.DecorView.Width;
-                        surfaceHeight = Window.DecorView.Height;
+                        surfaceWidth = real.WidthPixels;
+                        surfaceHeight = real.HeightPixels;
                     }
                 }
                 catch
                 {
+                }
+                if (surfaceWidth <= 0 || surfaceHeight <= 0)
+                {
+                    try
+                    {
+                        if (Window?.DecorView != null && Window.DecorView.Width > 0)
+                        {
+                            surfaceWidth = Window.DecorView.Width;
+                            surfaceHeight = Window.DecorView.Height;
+                        }
+                    }
+                    catch
+                    {
+                    }
                 }
                 if (surfaceWidth <= 0 || surfaceHeight <= 0)
                 {
@@ -489,6 +510,16 @@ namespace DuckGame.Android
                         surfaceWidth = metrics.WidthPixels;
                         surfaceHeight = metrics.HeightPixels;
                     }
+                }
+                // Rotation safety: the game is landscape-only, so the long edge is
+                // the width. GetRealMetrics already reports post-rotation values,
+                // but normalise anyway so a device that reports portrait cannot
+                // hand the renderer a portrait surface.
+                if (surfaceHeight > surfaceWidth)
+                {
+                    int swap = surfaceWidth;
+                    surfaceWidth = surfaceHeight;
+                    surfaceHeight = swap;
                 }
                 AndroidRuntime.SurfaceWidth = surfaceWidth;
                 AndroidRuntime.SurfaceHeight = surfaceHeight;

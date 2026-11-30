@@ -1589,6 +1589,38 @@ namespace DuckGame
                 LocalData.fullscreenResolution = Resolution.FindNearest(ScreenMode.Fullscreen, LocalData.fullscreenResolution.x, LocalData.fullscreenResolution.y);
             if (LocalData.windowedFullscreenResolution.mode != ScreenMode.Borderless)
                 LocalData.windowedFullscreenResolution = Resolution.FindNearest(ScreenMode.Borderless, LocalData.windowedFullscreenResolution.x, LocalData.windowedFullscreenResolution.y);
+#if ANDROID
+            // The three branches above only re-resolve an entry whose *mode* is
+            // wrong. A save written by an older build already has mode == Windowed
+            // but the coordinates of whatever SDL reported back then (800x480), so
+            // it survived untouched and kept showing up in the resolution row even
+            // though the only registered mode is the real panel.
+            //
+            // There is exactly one mode on this platform, so pin all three to it
+            // rather than trusting the file. This also fixes an install that
+            // upgraded across the change without clearing its save.
+            Resolution panelDefault = null;
+            try
+            {
+                panelDefault = Resolution.GetDefault(ScreenMode.Windowed);
+            }
+            catch (Exception)
+            {
+                // GetDefault indexes the mode's list directly; if registration
+                // failed the key may be missing entirely. Leave the loaded values
+                // alone rather than taking the whole options load down with it.
+            }
+            if (panelDefault != null)
+            {
+                LocalData.windowedResolution = Resolution.FindNearest(
+                    ScreenMode.Windowed, (int)panelDefault.x, (int)panelDefault.y);
+                LocalData.fullscreenResolution = Resolution.FindNearest(
+                    ScreenMode.Fullscreen, (int)panelDefault.x, (int)panelDefault.y);
+                LocalData.windowedFullscreenResolution = Resolution.FindNearest(
+                    ScreenMode.Borderless, (int)panelDefault.x, (int)panelDefault.y);
+                LocalData.previousAdapterResolution = Resolution.adapterResolution;
+            }
+#endif
             LocalData.currentResolution = !Data.fullscreen ? LocalData.windowedResolution : (Data.windowedFullscreen ? LocalData.windowedFullscreenResolution : LocalData.fullscreenResolution);
             if (MonoMain.oldAngles)
                 Data.oldAngleCode = true;

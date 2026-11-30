@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -133,6 +133,14 @@ namespace DuckGame
             }
             if (!selected)
                 currentValue = _field.value as Resolution;
+            // An empty list would make the fallback below resolve to -1 and throw
+            // on the index, so bail out before touching it. That can happen if
+            // display-mode registration failed.
+            if (_values == null || _values.Count == 0)
+            {
+                base.Draw();
+                return;
+            }
             currentIndex = _values.IndexOf(currentValue);
             if (currentIndex < 0)
                 currentIndex = _values.Count - 1;

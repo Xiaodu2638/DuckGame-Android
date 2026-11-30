@@ -21,14 +21,12 @@ namespace DuckGame
     {
         public static UIMenu Create(UIMenu pPrev)
         {
-            // Wider than the usual 240: this menu carries real sentences as
-            // descriptions ("Hides the touch buttons while a USB or Bluetooth
-            // keyboard/gamepad is connected") and a full save path, both of which
-            // overflowed a 240-wide box and printed straight through its border.
-            // The HUD camera is the authored 16:9 space, so this width is a
-            // fraction of the same canvas the desktop menus use.
+            // 260 sits at the wide end of what the desktop menus use (190-260).
+            // The authored 2D canvas is 320 wide, so anything near or above 320
+            // is off-canvas: an earlier revision used 340, which is wider than
+            // the whole HUD and made the menu fill the screen.
             UIMenu menu = new UIMenu("@LWING@ANDROID@RWING@",
-                Layer.HUD.camera.width / 2f, Layer.HUD.camera.height / 2f, 340f,
+                Layer.HUD.camera.width / 2f, Layer.HUD.camera.height / 2f, 260f,
                 conString: "@CANCEL@BACK @SELECT@SELECT");
 
             menu.Add(new UIText("TOUCH CONTROLS", Colors.DGGreen, UIAlign.Left));
@@ -43,7 +41,7 @@ namespace DuckGame
                     () => AndroidHost.OtgAutoHide,
                     value => AndroidHost.OtgAutoHide = value))
             {
-                dgrDescription = "Hides the touch buttons while a USB or Bluetooth keyboard/gamepad is connected"
+                dgrDescription = "Hides the touch buttons when a keyboard or gamepad is connected"
             });
 
             menu.Add(new UIMenuItem("EDIT TOUCH LAYOUT",
@@ -62,7 +60,7 @@ namespace DuckGame
                     () => AndroidHost.WidescreenWorld,
                     value => AndroidHost.WidescreenWorld = value))
             {
-                dgrDescription = "Lets the level fill the whole screen; menus and HUD stay 16:9 (REQUIRES RESTART)"
+                dgrDescription = "Level fills the screen; menus stay 16:9 (RESTART)"
             });
 
             menu.Add(new UIText(" ", Color.White));
@@ -73,7 +71,7 @@ namespace DuckGame
                     () => AndroidHost.SaveToSharedStorage,
                     value => AndroidHost.SaveToSharedStorage = value))
             {
-                dgrDescription = "Keeps Levels/ and Mods/ in shared storage instead of the private app folder (REQUIRES RESTART)"
+                dgrDescription = "Keep Levels/ and Mods/ in shared storage (RESTART)"
             });
 
             menu.Add(new UIText(() => "  " + AndroidHost.SaveLocationText,

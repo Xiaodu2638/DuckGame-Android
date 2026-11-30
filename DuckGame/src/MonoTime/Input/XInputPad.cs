@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using System;
 using System.Collections.Generic;
@@ -948,6 +948,29 @@ namespace DuckGame
             state2.triggers.left = state1.Triggers.Left;
             state2.triggers.right = state1.Triggers.Right;
             _connectedState = state1.IsConnected;
+
+            // Pad 0 is merged with the on-screen controls, which present
+            // themselves as this same Xbox pad (see TouchGamepad). Merging
+            // rather than replacing keeps a plugged-in controller and the touch
+            // overlay usable at once: either source alone works, and holding
+            // both does not cancel out. On desktop TouchGamepad.Active is never
+            // set, so this is a no-op there.
+            if (index == 0 && TouchGamepad.Active)
+            {
+                PadState touch = TouchGamepad.State;
+                state2.buttons |= touch.buttons;
+                if (touch.sticks.left != Vec2.Zero)
+                    state2.sticks.left = touch.sticks.left;
+                if (touch.sticks.right != Vec2.Zero)
+                    state2.sticks.right = touch.sticks.right;
+                if (touch.triggers.left > state2.triggers.left)
+                    state2.triggers.left = touch.triggers.left;
+                if (touch.triggers.right > state2.triggers.right)
+                    state2.triggers.right = touch.triggers.right;
+                // Without this the lobby would not offer a slot: it filters on
+                // isConnected, which FNA can only report for real hardware.
+                _connectedState = state1.IsConnected || TouchGamepad.Connected;
+            }
             return state2;
         }
     }

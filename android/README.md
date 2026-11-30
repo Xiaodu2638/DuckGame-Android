@@ -76,13 +76,23 @@ https://github.com/Xiaodu2638/DuckGame-Android
 
 ## 虚拟控件
 
-- 左下摇杆 + 右下菱形动作键，全部是圆形图标键（跳 / 射 / 抓 / 叫 / 布娃娃）
-- 按使用频率分层：`SHOOT` 最大且离拇指最近，其次 `JUMP` / `GRAB`，`QUACK` 更小，`RAG` 最小
-- 右上角 `ONLINE`（地球图标）映射 `MENU2`，用来在大厅里打开 `PLAY ONLINE`
-- `MENU` 汉堡图标居中置顶
-- 按下有反馈：圆盘填充、图标提亮
-- 摇杆带底盘、四方刻度和摇杆头，行程边界一眼可见
-- 只做单人操作；P2 用外接手柄或键盘加入
+触屏不是模拟键盘，而是**模拟一个 Xbox 手柄**。游戏本身就是手柄优先的：移动、动作、
+每个菜单的上下/确认/返回、大厅按 `START` 加入、按键图标提示、`DEVICE DEFAULTS`
+页面全部走同一条 `PadState` 通路，所以模拟手柄能一次性拿到全部行为，而模拟键盘
+只能逐个伪造、而且根本进不了菜单。
+
+布局照着手柄摆：
+
+- 左下：左摇杆（移动 + 菜单上下，倾斜超过 0.6 会自动生成 D-pad 按下）
+- 右下：右摇杆（瞄准 / 投票 / 舌头方向 / 编辑器平移）
+- 右摇杆上方：`A` `B` `X` `Y` 菱形，再上方是 `LB` / `RB`
+- 顶部中间：`START`（暂停菜单、大厅加入）、`BACK`（第二菜单，大厅里开 `PLAY ONLINE`）
+- 左上角 `EDIT`：进入拖拽改布局
+
+菱形整体上移过，让最下面的 `A` 完全避开右摇杆的命中圈。20:9 手机上角落摇杆半径约
+190px，早期把菱形锚在摇杆旁边时 `A` 落在摇杆热区内，按 A 会变成推摇杆。
+
+只做单人操作；P2 用外接手柄加入，两者可以同时工作（按位合并不是互斥替换）。
 
 ## 外部 Mods / 地图目录
 
@@ -250,21 +260,28 @@ Android 不允许侧载应用静默安装，所以最后一步必须由用户点
 
 ## 虚拟按键
 
-| 控件 | 映射 | 用途 |
-|---|---|---|
-| 摇杆 | `WASD` | Player 1 移动；菜单选光标 |
-| JUMP | `Space` | 跳；菜单确认 |
-| SHOOT / GRAB / QUACK | `H` / `G` / `E` | 射击 / 抓取 / 叫 |
-| RAG | `F` | 布娃娃模式 |
-| ONLINE | `Q` | `MENU2`：大厅里打开 `PLAY ONLINE` |
-| MENU | `Esc` | 打开/关闭多人菜单 |
-| EDIT | — | 编辑布局 |
+| 控件 | 手柄按键 | 游戏触发 | 用途 |
+|---|---|---|---|
+| 左摇杆 | 模拟轴 | `Left/Right/Up/Down` | 移动；倾斜 > 0.6 自动生成 D-pad，菜单里选光标 |
+| 右摇杆 | 模拟轴 | `RightStick` | 瞄准（西部左轮）/ 投票 / 舌头方向 / 编辑器平移 |
+| `A` | `A` | `Jump` + `Select` | 跳；菜单确认；标题画面开局；大厅加入 |
+| `B` | `B` | `Quack` + `Cancel` | 叫；菜单返回 |
+| `X` | `X` | `Shoot` + `Menu1` | 射击；菜单 1 |
+| `Y` | `Y` | `Grab` + `Menu2` | 抓取；大厅里打开 `PLAY ONLINE` |
+| `LB` | `LeftShoulder` | `Strafe` | 平移 |
+| `RB` | `RightShoulder` | `Ragdoll` | 布娃娃模式 |
+| `START` | `Start` | `Start` | 暂停菜单；大厅占位加入 |
+| `BACK` | `Back` | `OptionButton` | 第二菜单 |
+| `EDIT` | — | — | 编辑布局 |
 
-摇杆用 **八方向量化 + 径向死区**：斜着推时同时发送两个轴（例如 `W+D`），
-不会因为某个分量略小就只剩一个方向。死区 0.15。
+映射和真实 Xbox 手柄完全一致（见 `Input.cs` 的 `XBOX GAMEPAD` 预设），所以游戏画的
+按键图标、`DEVICE DEFAULTS` 里显示的按钮，和屏幕上点的是同一套。
 
-布局按单手操作排：摇杆在左下，动作键在右下菱形，`ONLINE` 在右上角，
-拇指不用跨屏。控件尺寸随屏幕短边缩放（0.72~1.45 倍），异形屏下按安全区避让。
+死区 0.6，和 `InputProfile.UpdateStickPress` 把摇杆转成 D-pad 的阈值取值相同，
+这样"摇杆推到了"和"菜单高亮动了"是同一时刻。
+
+布局按手柄摆位：摇杆在两个下角，`A` 在菱形最下方（跳是最常用的），`LB`/`RB` 在菱形
+上方。控件尺寸随屏幕短边缩放（0.72~1.45 倍），异形屏下按安全区避让。
 
 ### 编辑布局
 
@@ -423,7 +440,13 @@ lanjoin 192.168.1.6:1337
   - 启动参数与电脑一致（不再强制进大厅）；OTG 设备监听与自动隐藏
   - 启动游戏前把 `WidescreenWorld` 发布给渲染器
 - [android/VirtualControls.cs](VirtualControls.cs)
-  - 单手摇杆 + 菱形动作键 + 右上 `ONLINE`；总开关、编辑模式、布局持久化
+  - Xbox 手柄布局的双摇杆 + ABXY + LB/RB + START/BACK；总开关、编辑模式、布局持久化
+  - 不再注入 SDL 键盘事件，改成写 `TouchGamepad`
+- [build/Stubs/TouchGamepad.cs](../build/Stubs/TouchGamepad.cs)
+  - 触屏手柄的线程安全状态容器（按钮位掩码、双摇杆、扳机）
+  - UI 线程写、游戏线程读，全部同一把锁
+- [DuckGame/src/MonoTime/Input/XInputPad.cs](../DuckGame/src/MonoTime/Input/XInputPad.cs)
+  - `GetState(0)` 按位并入 `TouchGamepad`，并把 `isConnected` 报为已连接（真正的原生手柄通路）
 - [DuckGame/src/MonoTime/UI/AndroidOptionsMenu.cs](../DuckGame/src/MonoTime/UI/AndroidOptionsMenu.cs)
   - `OPTIONS → ANDROID` 菜单本体
 - [DuckGame/src/MonoTime/Options.cs](../DuckGame/src/MonoTime/Options.cs)

@@ -79,6 +79,11 @@ namespace DuckGame.Android
         protected override void OnResume()
         {
             base.OnResume();
+            // OnPause turns the pad off so a held button cannot survive the
+            // background; turn it back on for whichever state the touch option
+            // and OTG detection settle on in RefreshOtgState.
+            TouchGamepad.Connected = true;
+            TouchGamepad.TouchControlsAllowed = AndroidHost.TouchControls;
             RefreshOtgState();
             try
             {
@@ -107,7 +112,11 @@ namespace DuckGame.Android
             }
             _multicastLock = null;
             _virtualControls?.SaveLayout();
-            VirtualInput.ReleaseAll();
+            // Drop every held button and axis before the game stops looking at
+            // the pad, so nothing is still down when the activity resumes. This
+            // also stops the pad from claiming input while in the background.
+            TouchGamepad.ReleaseAll();
+            TouchGamepad.Active = false;
             base.OnPause();
         }
 
@@ -321,6 +330,15 @@ namespace DuckGame.Android
                     ToastLength.Short)?.Show();
             }
 
+            // A hidden view stops receiving pointer events, including the "up"
+            // that would release a held button. Clear the overlay's own pressed
+            // highlights as well as the pad state, so nothing looks held when the
+            // overlay comes back and an external controller never inherits a
+            // stuck input from it.
+            if (external)
+            {
+                _virtualControls.ReleaseHeldInput();
+            }
             _virtualControls.Visibility = external ? ViewStates.Gone : ViewStates.Visible;
         }
 

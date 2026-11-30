@@ -536,6 +536,19 @@ namespace DuckGame
             Content.RootDirectory = "Content";
             _adapterW = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width;
             _adapterH = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height;
+#if ANDROID
+            // Android's SDL reports a virtual desktop mode rather than the panel
+            // (commonly 800x450), so trusting the adapter sizes the game for a
+            // 16:9 box that has nothing to do with the real screen. Everything
+            // downstream inherits that: the resolution list, _screenWidth/Height,
+            // the transformation matrix and the letterboxing the overlay is
+            // aligned against. The host knows the surface size, so use it.
+            if (AndroidRuntime.SurfaceWidth > 0 && AndroidRuntime.SurfaceHeight > 0)
+            {
+                _adapterW = AndroidRuntime.SurfaceWidth;
+                _adapterH = AndroidRuntime.SurfaceHeight;
+            }
+#endif
             if (_adapterW >= 2048 || _adapterH >= 2048)
                 fourK = true;
             int num1 = 1280;

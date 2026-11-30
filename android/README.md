@@ -65,6 +65,13 @@ https://github.com/Xiaodu2638/DuckGame-Android
 判定依据是层自己的相机宽高比，不是写死层名：过场和菜单的相机是 320x180，
 自动落回 16:9；游戏内 `FollowCam` 按真实屏幕比例算尺寸，自动铺满。
 
+**游戏内分辨率不再出现 800x450。** Android 上 SDL 报告的 adapter 模式是一个虚拟
+桌面尺寸（常见 800x450），不是真实面板；游戏原先拿它当屏幕尺寸，于是分辨率列表里
+列着这个假值、选了也没用，画面还按它留黑边。现在宿主在启动前把真实 surface 尺寸
+写进 `AndroidRuntime.SurfaceWidth/Height`，`MonoMain` 用它覆盖 adapter 尺寸，
+`Resolution.Initialize` 在 Android 上只注册这一个真实尺寸（三种模式各一份），
+所以分辨率菜单只有一项、就是当前屏幕。
+
 「真实屏幕比例」只有一个来源：`Graphics.worldReferenceWidth/Height`（世界层实际
 画进去的矩形）。相机比例、光照/离屏 target 的尺寸、`Resolution.current` 的记账都
 从这里取。不要再用 `Graphics.width/height` 算世界尺寸——那两个是 16:9 的 UI

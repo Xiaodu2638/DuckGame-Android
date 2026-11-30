@@ -464,6 +464,36 @@ namespace DuckGame.Android
                 // has to be published before Program.Main runs.
                 AndroidRuntime.WidescreenWorld = AndroidHost.WidescreenWorld;
 
+                // SDL's adapter mode on Android is a virtual desktop size, not
+                // the panel, so the host supplies the real drawable size for
+                // MonoMain to size the game with. Fall back to the decor view,
+                // then to resources, so this is never zero.
+                int surfaceWidth = 0;
+                int surfaceHeight = 0;
+                try
+                {
+                    if (Window?.DecorView != null)
+                    {
+                        surfaceWidth = Window.DecorView.Width;
+                        surfaceHeight = Window.DecorView.Height;
+                    }
+                }
+                catch
+                {
+                }
+                if (surfaceWidth <= 0 || surfaceHeight <= 0)
+                {
+                    DisplayMetrics metrics = Resources?.DisplayMetrics;
+                    if (metrics != null)
+                    {
+                        surfaceWidth = metrics.WidthPixels;
+                        surfaceHeight = metrics.HeightPixels;
+                    }
+                }
+                AndroidRuntime.SurfaceWidth = surfaceWidth;
+                AndroidRuntime.SurfaceHeight = surfaceHeight;
+                Log.Info(Tag, "Surface size: " + surfaceWidth + "x" + surfaceHeight);
+
                 EnsureContent(root);
                 Log.Info(Tag, "Starting Duck Game from " + root);
 

@@ -30,6 +30,21 @@ namespace DuckGame
         /// </summary>
         public static bool WidescreenWorld;
 
+        /// <summary>
+        /// The real drawable size of the window, in pixels, published by the host
+        /// before the game starts.
+        ///
+        /// MonoMain otherwise takes its adapter size from
+        /// GraphicsAdapter.CurrentDisplayMode, and on Android that is a virtual
+        /// desktop mode (commonly 800x450) rather than the panel. Sizing the game
+        /// from that value is what made the resolution list offer 800x450, left
+        /// bars around the picture and put the touch overlay's safe area in the
+        /// wrong place.
+        /// </summary>
+        public static int SurfaceWidth;
+
+        public static int SurfaceHeight;
+
         /// <summary>True when running under the Android host.</summary>
         public static bool IsAndroid =>
             !string.IsNullOrEmpty(StorageRoot) && !string.IsNullOrEmpty(GameRoot);

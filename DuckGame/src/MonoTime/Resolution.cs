@@ -256,6 +256,30 @@ namespace DuckGame
             //    MonoMain.instance.Window.ClientSizeChanged += _clientSizeChangedHandler;
             //}
             supportedDisplaySizes = new Dictionary<ScreenMode, List<Resolution>>();
+#if ANDROID
+            // There is exactly one mode on Android: the surface. Enumerating
+            // DesktopDisplayModes here offered whatever SDL's virtual desktop
+            // reports (800x450 on the reporter's device) as if the player could
+            // pick it, and picking it did nothing because the activity is fixed
+            // landscape. Register the real size only, under all three modes, so
+            // the resolution menu has one honest entry and every consumer
+            // (adapterResolution, FindNearest, the high-DPI checks) sees the
+            // panel instead of a fictional monitor.
+            int panelW = AndroidRuntime.SurfaceWidth;
+            int panelH = AndroidRuntime.SurfaceHeight;
+            if (panelW <= 0 || panelH <= 0)
+            {
+                DisplayMode panelMode = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
+                panelW = panelMode != null ? panelMode.Width : 1920;
+                panelH = panelMode != null ? panelMode.Height : 1080;
+            }
+            Vec2 panel = new Vec2(panelW, panelH);
+            RegisterDisplaySize(ScreenMode.Fullscreen, new Resolution { dimensions = panel }, false);
+            RegisterDisplaySize(ScreenMode.Borderless, new Resolution { dimensions = panel }, false);
+            RegisterDisplaySize(ScreenMode.Windowed, new Resolution { dimensions = panel }, false, true);
+            SortDisplaySizes();
+            DevConsole.Log(DCSection.General, "Android surface registered as " + panelW + "x" + panelH);
+#else
             DevConsole.Log(DCSection.General, "Enumerating display modes (" + GraphicsAdapter.DefaultAdapter.SupportedDisplayModes.Count().ToString() + " found...)");
             if (GraphicsAdapter.DefaultAdapter.CurrentDisplayMode == null)
                 throw new Exception("No graphics display modes found, your graphics card may not be supported!");
@@ -350,6 +374,7 @@ namespace DuckGame
             FindNearest(ScreenMode.Windowed, GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width, GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height, 1.7777f, true).isDefault = true;
             FindNearest(ScreenMode.Borderless, GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width, GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height).isDefault = true;
             RestoreDefaults();
+#endif
             //try
             //{
             //    _screenDPI = GetScreenDPI();

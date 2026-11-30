@@ -39,6 +39,11 @@ namespace DuckGame.Android
         // menu highlight and the stick agree about when a direction is held.
         private const float StickDeadZone = 0.6f;
 
+        // Fraction of the window kept clear at each edge when the world fills the
+        // screen. Small enough that controls still feel edge-anchored, large
+        // enough to stay out of the system gesture strip.
+        private const float EdgeInset = 0.012f;
+
         private sealed class Control
         {
             public string Id;
@@ -79,6 +84,7 @@ namespace DuckGame.Android
         private readonly Paint _buttonStrokePressed;
         private readonly Paint _caption;
         private readonly Paint _captionPressed;
+        private readonly Paint _glyphStroke;
         private readonly Paint _editLabel;
         // Xbox face-button colours, so the cluster reads the same as the glyphs
         // the game itself draws for those buttons.
@@ -211,6 +217,13 @@ namespace DuckGame.Android
             _captionPressed.Color = global::Android.Graphics.Color.Argb(255, 255, 255, 255);
             _captionPressed.TextAlign = Paint.Align.Center;
 
+            // Shared stroke paint for the vector glyphs (EDIT, START, BACK). One
+            // instance is enough because each glyph sets its own width per draw.
+            _glyphStroke = new Paint(PaintFlags.AntiAlias);
+            _glyphStroke.SetStyle(Paint.Style.Stroke);
+            _glyphStroke.StrokeCap = Paint.Cap.Round;
+            _glyphStroke.StrokeJoin = Paint.Join.Round;
+
             // Filled, colour-coded buttons for the face cluster, shoulders, D-pad
             // and menu keys. Opaque enough to read over any scene, and drawn
             // lighter when pressed so the feedback survives the fill.
@@ -277,18 +290,27 @@ namespace DuckGame.Android
         }
 
         /// <summary>
-        /// The centered 16:9 play band. The renderer letterboxes in <em>both</em>
-        /// axes (see Graphics.cs: it fits the 16:9 viewport inside the window),
-        /// so a 16:10 tablet gets top/bottom bars and a wider-than-16:9 screen
-        /// gets side bars. Controls are laid out inside this rect, never the raw
-        /// window, otherwise they drift into the bars and feel detached.
+        /// The rect controls are laid out against.
+        ///
+        /// The world fills the whole surface when widescreen is on, so the band
+        /// is the window with a small inset rather than a hard-coded 16:9 box:
+        /// pinning controls to a 16:9 rect while the picture reaches the screen
+        /// edges is what left an unreachable strip along the sides. The inset
+        /// keeps them off the very edge, where gestures compete with the system.
+        ///
+        /// When widescreen is off the picture IS the centred 16:9 rect, so the
+        /// band falls back to matching it and controls stay on the visible area.
         /// </summary>
         private float SafeLeft
         {
             get
             {
-                float wide = Height * (16f / 9f);
-                return wide >= Width ? 0f : (Width - wide) / 2f;
+                if (!AndroidHost.WidescreenWorld)
+                {
+                    float wide = Height * (16f / 9f);
+                    return wide >= Width ? 0f : (Width - wide) / 2f;
+                }
+                return Width * EdgeInset;
             }
         }
 
@@ -296,8 +318,12 @@ namespace DuckGame.Android
         {
             get
             {
-                float tall = Width * (9f / 16f);
-                return tall >= Height ? 0f : (Height - tall) / 2f;
+                if (!AndroidHost.WidescreenWorld)
+                {
+                    float tall = Width * (9f / 16f);
+                    return tall >= Height ? 0f : (Height - tall) / 2f;
+                }
+                return Height * EdgeInset;
             }
         }
 
@@ -613,7 +639,9 @@ namespace DuckGame.Android
                 }
             }
 
-            DrawToolbar(canvas, _editRect, _editMode ? "DONE" : "EDIT", _toolbarPaint);
+            // EDIT is a glyph, not a word: it is a mode switch, and the word
+            // needed a wide chip that ate into the corner the D-pad wants.
+            DrawToolbar(canvas, _editRect, _editMode ? "check" : "edit", _toolbarPaint);
             if (_editMode)
             {
                 DrawToolbar(canvas, _minusRect, "-", _toolbarPaint);
@@ -740,6 +768,16 @@ namespace DuckGame.Android
         /// </summary>
         private void DrawButtonFace(Canvas canvas, Control control, bool pressed)
         {
+            // START and BACK are icons rather than letters: a play triangle and a
+            // return arrow, which is what the game's own prompts show for them.
+            if (control.Id == "start" || control.Id == "back")
+            {
+                RectF iconBounds = control.Bounds;
+                DrawGlyph(canvas, control.Id, control.CX, control.CY,
+                    Math.Min(iconBounds.Width(), iconBounds.Height()) * 0.66f, pressed);
+                return;
+            }
+
             string caption = ButtonCaption(control.Id);
             if (string.IsNullOrEmpty(caption))
             {
@@ -772,13 +810,12 @@ namespace DuckGame.Android
                 case "y": return "Y";
                 case "lb": return "LB";
                 case "rb": return "RB";
-                case "start": return "START";
-                case "back": return "BACK";
                 // Arrows rather than words: they read at any size and language.
                 case "dup": return "\u2191";
                 case "ddown": return "\u2193";
                 case "dleft": return "\u2190";
                 case "dright": return "\u2192";
+                // start and back are vector glyphs; see DrawButtonFace.
                 default: return string.Empty;
             }
         }
@@ -787,8 +824,101 @@ namespace DuckGame.Android
         {
             canvas.DrawRoundRect(rect, 16f, 16f, _buttonFill);
             canvas.DrawRoundRect(rect, 16f, 16f, _buttonStroke);
+
+            // Glyph names are drawn as vector art; anything else is a label.
+            if (text == "edit" || text == "check")
+            {
+                DrawGlyph(canvas, text, rect.CenterX(), rect.CenterY(),
+                    Math.Min(rect.Width(), rect.Height()) * 0.62f, false);
+                return;
+            }
+
             float baseline = rect.CenterY() - (paint.Descent() + paint.Ascent()) / 2f;
             canvas.DrawText(text, rect.CenterX(), baseline, paint);
+        }
+
+        /// <summary>
+        /// Vector glyphs for the controls whose meaning is not a letter.
+        ///
+        /// EDIT is a slider pair because that is what it does (drag and resize
+        /// the layout); START is a play triangle, matching the pad's Start
+        /// glyph; BACK is a left-pointing return arrow, matching the in-game
+        /// BACK prompt. Drawn rather than shipped as PNGs so they stay sharp at
+        /// every density and follow the button's pressed state for free.
+        /// Authored in a -0.5..0.5 unit box, scaled by <paramref name="size"/>.
+        /// </summary>
+        private void DrawGlyph(Canvas canvas, string kind, float cx, float cy, float size, bool pressed)
+        {
+            float s = size / 2f;
+            // Dedicated paint: the glyphs are strokes with round caps, and mutating
+            // the caption paint would turn the button letters into outlines.
+            Paint stroke = _glyphStroke;
+            stroke.Color = pressed
+                ? global::Android.Graphics.Color.Argb(255, 255, 255, 255)
+                : global::Android.Graphics.Color.Argb(240, 255, 255, 255);
+            stroke.SetStyle(Paint.Style.Stroke);
+            stroke.StrokeCap = Paint.Cap.Round;
+            stroke.StrokeJoin = Paint.Join.Round;
+            stroke.StrokeWidth = Math.Max(2f, size * 0.13f);
+
+            switch (kind)
+            {
+                case "edit":
+                {
+                    // Two sliders: a rail each, with the knob offset differently
+                    // so it reads as "adjust" rather than "equals".
+                    float track = s * 0.78f;
+                    float dx = s * 0.34f;
+                    canvas.DrawLine(cx - track, cy - dx, cx + track, cy - dx, stroke);
+                    canvas.DrawLine(cx - track, cy + dx, cx + track, cy + dx, stroke);
+                    canvas.DrawCircle(cx - dx * 0.9f, cy - dx, s * 0.17f, stroke);
+                    canvas.DrawCircle(cx + dx * 0.9f, cy + dx, s * 0.17f, stroke);
+                    break;
+                }
+
+                case "check":
+                {
+                    // The EDIT chip shows a checkmark while editing, so "done"
+                    // reads as an action rather than another label.
+                    using (var p = new Path())
+                    {
+                        p.MoveTo(cx - s * 0.55f, cy + s * 0.02f);
+                        p.LineTo(cx - s * 0.12f, cy + s * 0.45f);
+                        p.LineTo(cx + s * 0.58f, cy - s * 0.42f);
+                        canvas.DrawPath(p, stroke);
+                    }
+                    break;
+                }
+
+                case "start":
+                {
+                    // Play triangle, the same mark the pad and most players read
+                    // as "go".
+                    using (var p = new Path())
+                    {
+                        p.MoveTo(cx - s * 0.30f, cy - s * 0.52f);
+                        p.LineTo(cx + s * 0.52f, cy);
+                        p.LineTo(cx - s * 0.30f, cy + s * 0.52f);
+                        p.Close();
+                        canvas.DrawPath(p, stroke);
+                    }
+                    break;
+                }
+
+                case "back":
+                {
+                    // Left arrow with a shaft: "return", not "previous page".
+                    canvas.DrawLine(cx - s * 0.55f, cy, cx + s * 0.55f, cy, stroke);
+                    using (var p = new Path())
+                    {
+                        p.MoveTo(cx - s * 0.12f, cy - s * 0.40f);
+                        p.LineTo(cx - s * 0.55f, cy);
+                        p.LineTo(cx - s * 0.12f, cy + s * 0.40f);
+                        canvas.DrawPath(p, stroke);
+                    }
+                    break;
+                }
+            }
         }
 
         public override bool OnTouchEvent(MotionEvent e)

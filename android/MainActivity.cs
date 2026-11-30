@@ -191,8 +191,10 @@ namespace DuckGame.Android
                     controller.Hide(
                         global::Android.Views.WindowInsets.Type.StatusBars() |
                         global::Android.Views.WindowInsets.Type.NavigationBars());
+                    // SystemBarsBehavior is exposed as int, not as the enum, so
+                    // the value has to be cast explicitly.
                     controller.SystemBarsBehavior =
-                        global::Android.Views.WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+                        (int)global::Android.Views.WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
                     return;
                 }
             }

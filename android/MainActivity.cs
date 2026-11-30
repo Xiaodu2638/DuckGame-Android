@@ -63,6 +63,11 @@ namespace DuckGame.Android
             Window.AddFlags(global::Android.Views.WindowManagerFlags.KeepScreenOn);
             HideSystemUi();
 
+            // The insets controller can silently drop the request before the
+            // decor view is attached, so repeat it once the first layout pass
+            // has happened. Cheap and idempotent.
+            Window.DecorView.Post(() => HideSystemUi());
+
             // First run after the launcher was removed: make sure the shared
             // save folder exists so mods/levels keep landing where they did.
             PrepareStorageFolders();
@@ -125,12 +130,41 @@ namespace DuckGame.Android
             }
         }
 
+        /// <summary>
+        /// Puts the game into true fullscreen.
+        ///
+        /// View.SystemUiVisibility is deprecated since Android 11 and is a no-op
+        /// on recent releases, which left the status bar drawn on top of the
+        /// game: a 53px black band at the top of a 2640x1216 screen with the
+        /// game surface laid out below it. The insets controller is the
+        /// supported replacement; the old flags remain only for API below 30.
+        /// </summary>
         private void HideSystemUi()
         {
             if (Window?.DecorView == null)
             {
                 return;
             }
+
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
+            {
+                // Lay the surface out under the system bars instead of inside
+                // them, then hide the bars. Doing only the hiding leaves the
+                // game sized to the inset area.
+                Window.SetDecorFitsSystemWindows(false);
+                global::Android.Views.WindowInsetsController controller = Window.InsetsController;
+                if (controller != null)
+                {
+                    controller.Hide(global::Android.Views.WindowInsets.Type.SystemBars());
+                    // 2 == BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE: a swipe shows
+                    // the bars transiently rather than pinning them over the
+                    // game. Passed as the raw constant because the binding
+                    // exposes no named enum for it.
+                    controller.SystemBarsBehavior = 2;
+                }
+                return;
+            }
+
             Window.DecorView.SystemUiVisibility = (global::Android.Views.StatusBarVisibility)(
                 global::Android.Views.SystemUiFlags.LayoutStable |
                 global::Android.Views.SystemUiFlags.LayoutHideNavigation |

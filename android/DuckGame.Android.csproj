@@ -37,8 +37,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="AndroidHost.cs" />
     <Compile Include="MainActivity.cs" />
-    <Compile Include="LauncherActivity.cs" />
     <Compile Include="UpdateChecker.cs" />
     <Compile Include="VirtualControls.cs" />
     <Compile Include="..\DuckGame\src\**\*.cs" />

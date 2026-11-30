@@ -1,4 +1,4 @@
-# Duck Game Rebuilt — Android 移植（v0.13 实机版）
+# Duck Game Rebuilt — Android 移植
 
 把 [TheFlyingFoool/DuckGameRebuilt](https://github.com/TheFlyingFoool/DuckGameRebuilt)
 运行到 Android 的移植工程。目标是 **arm64 手机/平板 + 触屏/外接键鼠/手柄 + 局域网/组网联机**。
@@ -9,69 +9,79 @@
 https://github.com/Xiaodu2638/DuckGame-Android
 ```
 
-## v0.13 已实机验证
+## 启动流程：和电脑一样
 
-测试机：Redmi Note 12 Turbo（`23049RAD8C`，Android 14，arm64-v8a，已 root）
+**没有开屏输入 IP 的原生菜单了。** App 一启动就直接是电脑版的那套流程：
 
-- APK 安装、启动成功；SDL3 + FNA3D OpenGL ES 3.0 正常
-- 16:9 居中 viewport + 黑边，异形屏不裁切大厅
-- SDL3 Android 焦点输入修复；MonoMod/XnaToFna 崩溃修复
-- **原生启动菜单**
-  - `HOST LAN`：开 LAN 主机
-  - `JOIN IP`：输入 `IP:PORT` 直接加入（自动补 `:1337`）
-  - `OFFLINE / LOCAL`：不开网络，本地大厅
-  - 显示本机 Wi-Fi IP，方便别人加入
-- **手机单手虚拟控件**
-  - 左下摇杆 + 右下菱形动作键，全部是圆形图标键（跳 / 射 / 抓 / 叫 / 布娃娃）
-  - 按使用频率分层：`SHOOT` 最大且离拇指最近，其次 `JUMP` / `GRAB`，`QUACK` 更小，`RAG` 最小
-  - 按下有反馈：圆盘填充、图标提亮
-  - 摇杆带底盘、四方刻度和摇杆头，行程边界一眼可见
-  - `MENU` 汉堡图标居中置顶
-  - 只做单人操作；P2 用外接手柄或键盘加入
-- **按键编辑模式**
-  - `EDIT` 进入，拖动位置，`+/-` 改大小
-  - 编辑时每个控件下方显示动作名（`SHOOT` / `JUMP` / ...）
-  - `DONE` 保存，重启后保留；`RESET` 恢复默认
-- **OTG 自动隐藏**
-  - 插入外接键盘/手柄/摇杆/鼠标后虚拟控件自动隐藏
-  - 拔掉后恢复，Toast + `logcat` 可查
-- LAN 主机/加入链路可用；模拟器客户端曾成功连接
-- **外部 Mods / 地图目录**
-  - 授权后创建 `/storage/emulated/0/DuckGameRebuilt/`
-  - `Levels/` 放 `.lev` 地图，`Mods/` 放 mod 文件夹
-  - 未授权时自动回退到应用私有目录（启动日志会写明路径）
-- **Mods 开关和加载状态**
-  - 启动菜单 `MODS: ON/OFF` 一键切换
-  - `VIEW MOD LIST` 查看每个 mod 是 LOADED / ERROR / DISABLED / 未加载
-  - 游戏把结果写到 `mod_status.txt`，错误原因直接显示
-- **应用内更新检查**
-  - 启动菜单自动检查 GitHub Releases（6 小时一次）
-  - `CHECK FOR UPDATES` 可手动检查
-  - 发现新版本后显示版本说明、`下载`、`跳过此版本`、`以后`
-  - 下载走系统浏览器；Android 侧载必须由用户确认安装
+```text
+标题画面 → 按 START → 大厅
+```
 
-![原生启动菜单](../build/redmi-launcher3.png)
+这和桌面版不带任何启动参数时完全一致（桌面的 BIOS 开场要显式加 `-intro`，
+默认不播放，Android 这里也一样）。
 
-虚拟控件默认布局（按 1080×2400 的 16:9 安全区渲染，实际以实机为准）：
+和电脑唯一的差别是没有 Steam。所以：
 
-![虚拟控件布局](../build/layout-preview.png)
+- 想开主机：标题画面 → 大厅 → `MENU2`（触屏是右上角 `ONLINE` 键）→
+  `CREATE GAME`
+- 想加别人的主机：同样的 `PLAY ONLINE` → `BROWSE GAMES`，局域网主机自动出现在列表里
+- 搜不到（跨网段 / ZeroTier / Tailscale / 路由器隔离了广播）就用
+  `PLAY ONLINE` → `JOIN BY IP`，手输 `192.168.1.6:1337` 直连；不写端口默认 `1337`
+- 想单机：大厅里直接 `SELECT` 开局
 
-## 原生启动菜单
+`JOIN BY IP` 弹的是 Android 原生输入框，软键盘一定能出来（游戏自带的输入菜单走
+`imm32`，是 Windows 专用的，Android 上不可用）。地址会记住，下次自动填上。
 
-启动 App 先进入这个菜单，不再自动进游戏。
+原生启动器上的那些开关全部搬进了游戏内的 **`OPTIONS → ANDROID`** 菜单。
 
-- `HOST LAN`：创建主机，监听 UDP `1337`，大厅 Player 1 带皇冠
-- `JOIN IP`：在输入框填主机地址，例如 `192.168.1.6:1337`；不写端口自动补 `1337`
-- `OFFLINE / LOCAL`：不开网络，只玩本地大厅
-- 菜单上方显示 `HOST IP  x.x.x.x:1337`，就是当前手机 Wi-Fi 地址
+## OPTIONS → ANDROID
 
-输入框会保存上次地址；中文输入法打出的全角 `。：` 会自动转成 `. :`。
+`OPTIONS` 在标题画面的 OPTIONS 光束里、以及大厅/游戏内暂停菜单里都能进。
 
-`JOIN IP` 也可以用于 ZeroTier / Tailscale 等组网 IP。
+| 项目 | 作用 |
+|---|---|
+| `On-screen Controls` | 触屏虚拟按键总开关，关掉后一个像素都不占 |
+| `Hide With Gamepad / Keyboard` | 接入外接键鼠/手柄后自动隐藏虚拟按键，拔掉恢复（默认开） |
+| `EDIT TOUCH LAYOUT` / `RESET TOUCH LAYOUT` | 进入拖拽改布局 / 恢复默认 |
+| `Widescreen World` | 关卡画面铺满整屏，菜单/HUD 保持 16:9（需重启，默认开） |
+| `Save To /DuckGameRebuilt` | 用共享存储还是应用私有目录（需重启） |
+| `GRANT STORAGE ACCESS` | 跳到系统“所有文件访问”授权页 |
+| `Load Mods` | 下次启动是否加载 `Mods/`（需重启） |
+| `CHECK FOR UPDATES` | 立刻查一次 GitHub Releases |
+
+首次启动会弹一次存储授权提示；拒绝也能正常玩，只是用私有目录，之后可以在
+`OPTIONS → ANDROID` 里再开。
+
+## 分辨率
+
+主流手机是 20:9 左右（比如 2640x1216），而 Duck Game 的镜头和 UI 都是按 16:9
+的 320x180 逻辑画布画的。这里把两者拆开处理：
+
+| 层 | 视口 | 结果 |
+|---|---|---|
+| 关卡世界（GAME / BLOCKS / PARALLAX / 光照 …） | 整个屏幕 | 铺满，没有黑边，横向多看约 22% 场景 |
+| 菜单 / HUD / 控制台 | 居中 16:9 | 比例和电脑版一致，圆形不会变椭圆 |
+
+判定依据是层自己的相机宽高比，不是写死层名：过场和菜单的相机是 320x180，
+自动落回 16:9；游戏内 `FollowCam` 按真实屏幕比例算尺寸，自动铺满。
+
+副作用要说清楚：**手机横向视野比 16:9 的电脑宽**。和电脑联机时手机会多看到一点
+两侧。不想要这个差异就把 `OPTIONS → ANDROID` 里的 `Widescreen World` 关掉，
+回到上下左右都留黑边的老行为（需重启）。
+
+## 虚拟控件
+
+- 左下摇杆 + 右下菱形动作键，全部是圆形图标键（跳 / 射 / 抓 / 叫 / 布娃娃）
+- 按使用频率分层：`SHOOT` 最大且离拇指最近，其次 `JUMP` / `GRAB`，`QUACK` 更小，`RAG` 最小
+- 右上角 `ONLINE`（地球图标）映射 `MENU2`，用来在大厅里打开 `PLAY ONLINE`
+- `MENU` 汉堡图标居中置顶
+- 按下有反馈：圆盘填充、图标提亮
+- 摇杆带底盘、四方刻度和摇杆头，行程边界一眼可见
+- 只做单人操作；P2 用外接手柄或键盘加入
 
 ## 外部 Mods / 地图目录
 
-授权“所有文件访问”后，启动器会创建：
+授权“所有文件访问”后会自动创建：
 
 ```text
 /storage/emulated/0/DuckGameRebuilt/
@@ -82,24 +92,19 @@ https://github.com/Xiaodu2638/DuckGame-Android
 └── README.txt
 ```
 
-![外部 Mods/地图目录已启用](../build/redmi-storagelauncher.png)
-
-在同一目录下的文件管理器里把地图/模组拖进去即可。游戏启动时会用这个目录作为
+同一目录下的文件管理器里把地图/模组拖进去即可。游戏启动时会用这个目录作为
 `DuckFile.saveRoot`，所以 `Levels`、`Mods` 以及存档、配置都会直接落在这里。
 
 ### 授权
 
-启动菜单里点橙色的：
+首次启动会弹一次提示，点 `去授权` 会跳到 Android 的“所有文件访问权限”页面。
+允许后返回，目录就落在共享存储：
 
 ```text
-STORAGE  tap to allow Mods / Levels
+/storage/emulated/0/DuckGameRebuilt
 ```
 
-会跳到 Android 的“所有文件访问权限”页面，允许后返回启动器，状态会变成：
-
-```text
-MODS/MAPS  /storage/emulated/0/DuckGameRebuilt
-```
+也可以在游戏内 `OPTIONS → ANDROID → GRANT STORAGE ACCESS` 再打开这个页面。
 
 Android 11+ 必须给 `MANAGE_EXTERNAL_STORAGE`；Android 10 及以下用
 `WRITE_EXTERNAL_STORAGE`。未授权时游戏不会崩，只是回退到应用私有目录，
@@ -134,12 +139,8 @@ adb shell appops set com.duckgame.rebuilt MANAGE_EXTERNAL_STORAGE allow
 
 ### Mods 开关 / 查看状态
 
-启动菜单里：
-
-- 点 `MODS: ON` / `MODS: OFF` 直接切换
-- 点 `VIEW MOD LIST` 查看每个 mod 的状态
-
-状态由游戏在加载完 mod 后写到：
+游戏内 `OPTIONS → ANDROID → Load Mods` 控制下次启动是否加载 `Mods/`。
+加载结果由游戏自己写到：
 
 ```text
 /storage/emulated/0/DuckGameRebuilt/mod_status.txt
@@ -250,22 +251,23 @@ Android 不允许侧载应用静默安装，所以最后一步必须由用户点
 | JUMP | `Space` | 跳；菜单确认 |
 | SHOOT / GRAB / QUACK | `H` / `G` / `E` | 射击 / 抓取 / 叫 |
 | RAG | `F` | 布娃娃模式 |
+| ONLINE | `Q` | `MENU2`：大厅里打开 `PLAY ONLINE` |
 | MENU | `Esc` | 打开/关闭多人菜单 |
 | EDIT | — | 编辑布局 |
 
 摇杆用 **八方向量化 + 径向死区**：斜着推时同时发送两个轴（例如 `W+D`），
 不会因为某个分量略小就只剩一个方向。死区 0.15。
 
-布局按单手操作排：摇杆在左下，动作键在右下菱形，拇指不用跨屏。
-控件尺寸随屏幕短边缩放（0.72~1.45 倍），异形屏下按安全区避让。
+布局按单手操作排：摇杆在左下，动作键在右下菱形，`ONLINE` 在右上角，
+拇指不用跨屏。控件尺寸随屏幕短边缩放（0.72~1.45 倍），异形屏下按安全区避让。
 
 ### 编辑布局
 
-1. 点左上 `EDIT`
+1. 点左上 `EDIT`（或游戏内 `OPTIONS → ANDROID → EDIT TOUCH LAYOUT`）
 2. 点控件选中（黄色描边）
 3. 拖动改位置
 4. `+` / `-` 改大小（0.55x ~ 2.2x）
-5. `RESET` 恢复默认
+5. `RESET` 恢复默认（或 `OPTIONS → ANDROID → RESET TOUCH LAYOUT`）
 6. `DONE` 保存
 
 布局存在 `SharedPreferences`（`duckgame_controls`），重启保留。
@@ -279,7 +281,8 @@ Android 不允许侧载应用静默安装，所以最后一步必须由用户点
 - 鼠标单独连接不会隐藏（鼠标不能独立操作游戏）
 - 排除内置触摸屏、`gpio-keys`、电源/音量/耳机键、`uinput`、指纹、
   `goodix`、`pmic`、`qcom`、`mtk`、触摸/传感器/虚拟设备
-- 启动菜单有 `OTG AUTO: ON/OFF` 开关；某些机型误报时直接关掉即可
+- 开关在 `OPTIONS → ANDROID → Hide With Gamepad / Keyboard`（默认开）；
+  某些机型误报时直接关掉即可
 
 检测到外接设备：
 
@@ -322,13 +325,19 @@ https://github.com/Xiaodu2638/DuckGame-Android/releases/tag/android-v13
 
 ## 联机
 
+对外表现和电脑版一致：进大厅后打开 `PLAY ONLINE`，`CREATE GAME` 开主机、
+`BROWSE GAMES` 搜局域网主机。`BROWSE GAMES` 走的是 `NCBasic` 的 UDP 广播，
+端口 **UDP 1337**。
+
 ### 主机
 
-启动菜单点 `HOST LAN`，或直接：
+标题画面 → 进大厅 → `ONLINE`（或键盘 `Q`）→ `CREATE GAME`。
+
+调试时也可以绕过界面直接进大厅：
 
 ```powershell
 adb shell am start -n com.duckgame.rebuilt/crc644bce61bee332762a.MainActivity `
-  --es duckgame_mode host
+  --es duckgame_mode lobby
 ```
 
 查看 IP：
@@ -350,7 +359,8 @@ netstat -ano -p UDP | findstr :1337
 # UDP    0.0.0.0:1337    *:*     <PID>
 ```
 
-然后用 `192.168.1.20:1337` 从手机加入。如果手机连不上：
+然后在手机的大厅里用 `BROWSE GAMES` 搜（同网段会直接出现在列表里）。
+如果搜不到：
 
 1. Windows 防火墙放行 Duck Game / UDP 1337 入站
 2. 确认电脑和手机在同一 Wi-Fi/网段
@@ -363,7 +373,21 @@ Get-Process -Id <PID>
 
 ### 加入
 
-启动菜单 `JOIN IP` 填入主机 IP，或：
+正常路径是在 `BROWSE GAMES` 里选主机。
+
+搜不到时（主机不在同一广播域、路由器挡住广播、ZeroTier / Tailscale），用游戏里的
+`PLAY ONLINE` → `JOIN BY IP`：
+
+```text
+标题画面 → 大厅 → ONLINE（或键盘 Q）→ JOIN BY IP → 输入 192.168.1.6:1337 → JOIN
+```
+
+不写端口默认 `1337`，全角标点会自动转半角，地址会记住。这是普通玩家能点的入口，
+不是调试命令。
+
+下面这些是**调试备用**通道，排查问题时才用。
+
+调试 intent 直接进：
 
 ```powershell
 adb shell am start -n com.duckgame.rebuilt/crc644bce61bee332762a.MainActivity `
@@ -371,7 +395,7 @@ adb shell am start -n com.duckgame.rebuilt/crc644bce61bee332762a.MainActivity `
   --es duckgame_ip 192.168.1.6:1337
 ```
 
-游戏内控制台也可：
+或者在游戏内打开控制台敲命令：
 
 ```text
 ~ 打开控制台
@@ -386,26 +410,44 @@ lanjoin 192.168.1.6:1337
 
 ## 已修改的关键点
 
-- [android/LauncherActivity.cs](LauncherActivity.cs)
-  - 原生启动菜单：Host / Join IP / Offline
-  - 本机 Wi-Fi IP 显示、上次 IP 保存
+- [android/AndroidHost.cs](AndroidHost.cs)
+  - 游戏内菜单与 Android 宿主之间的唯一桥接：触控/OTG/宽屏/存储/Mods 开关、更新检查、`JOIN BY IP` 原生输入框
+  - 全部落到 `SharedPreferences`，UI 操作统一 post 到主线程
 - [android/MainActivity.cs](MainActivity.cs)
   - SDL3 Activity、资源解包、多播锁
-  - 启动模式路由；OTG 设备监听与自动隐藏
+  - 启动参数与电脑一致（不再强制进大厅）；OTG 设备监听与自动隐藏
+  - 启动游戏前把 `WidescreenWorld` 发布给渲染器
 - [android/VirtualControls.cs](VirtualControls.cs)
-  - 单手摇杆 + 菱形动作键；编辑模式、布局持久化、SDL 键盘事件注入
+  - 单手摇杆 + 菱形动作键 + 右上 `ONLINE`；总开关、编辑模式、布局持久化
+- [DuckGame/src/MonoTime/UI/AndroidOptionsMenu.cs](../DuckGame/src/MonoTime/UI/AndroidOptionsMenu.cs)
+  - `OPTIONS → ANDROID` 菜单本体
+- [DuckGame/src/MonoTime/Options.cs](../DuckGame/src/MonoTime/Options.cs)
+  - 把 `ANDROID` 子菜单挂进暂停菜单
+- [DuckGame/src/DuckGame/Levels/TitleScreen/TitleScreen.cs](../DuckGame/src/DuckGame/Levels/TitleScreen/TitleScreen.cs)
+  - 把 `ANDROID` 子菜单挂进标题画面的 OPTIONS
 - [DuckGame/src/MonoTime/Render/Graphics.cs](../DuckGame/src/MonoTime/Render/Graphics.cs)
-  - Android 16:9 letterbox viewport
+  - 分离两个视口：`_screenViewport`（居中 16:9，UI 用）与设备视口（全屏，世界用）
+  - `SetFullViewport()` / `SetLetterboxViewport()` 成对使用；`SetScissorRectangle` 锚定 16:9 基准
+- [DuckGame/src/MonoTime/Layer.cs](../DuckGame/src/MonoTime/Layer.cs)
+  - `Begin` 按 `allowTallAspect` 选视口，`End` 无条件还原
+- [DuckGame/src/DuckGame/Levels/TeamSelect2/TeamSelect2.cs](../DuckGame/src/DuckGame/Levels/TeamSelect2/TeamSelect2.cs)
+  - `PLAY ONLINE` 里挂 `JOIN BY IP`（仅 Android）
 - [DuckGame/src/MonoTime/MonoMain.cs](../DuckGame/src/MonoTime/MonoMain.cs)
   - Android 强制前台焦点
 - [DuckGame/src/DuckGame/Network/NCBasic.cs](../DuckGame/src/DuckGame/Network/NCBasic.cs)
   - UDP 广播 + Android 多播锁
+- [build/Stubs/AndroidRuntime.cs](../build/Stubs/AndroidRuntime.cs)
+  - 宿主在游戏启动前注入的路径与开关（含 `WidescreenWorld`）
 
 ## 已知问题 / 下一步
 
 - OTG 检测/多人手柄尚未用真实扩展坞/手柄回归
 - 触控只覆盖单人；P2 需外接手柄或键盘加入，触控没有 P2 控件
-- 标题菜单仍被跳过（默认直接进大厅）；标题电视 RenderTarget 黑屏
+- **标题画面已恢复**（走电脑版 BIOS → 标题 → START），但标题电视/`wideScreen`
+  这类 RenderTarget 在部分机型上仍可能黑屏，需要实机回归
+- 宽屏铺满后手机横向视野比 16:9 的电脑宽约 22%，跨平台联机时是视野差异；
+  不需要就把 `Widescreen World` 关掉
+- 没有 Steam，所以 `PLAY ONLINE` 里的联机入口是 `BROWSE GAMES` + `JOIN BY IP`
 - Steam 大厅、创意工坊、Mod、Discord RPC、TTS 已禁用
 - 未做 32 位 ARM；未按 Android 16 的 16 KB page size 重新链接
 - debug 证书，公开分发前需要 release 签名和版权确认
@@ -413,7 +455,8 @@ lanjoin 192.168.1.6:1337
 下一步：
 
 1. 用真实 OTG 扩展坞 + 2~4 个手柄做本地合作回归
-2. 修标题 RenderTarget，恢复完整主菜单
-3. release 签名 + 16 KB page size
+2. 实机确认标题画面 + LAN 搜索在真机上的表现
+3. 16:9 与 20:9 两种屏幕各回归一遍菜单比例与关卡铺满
+4. release 签名 + 16 KB page size
 
 > 素材与代码版权归 Duck Game 原作者及 DGR 贡献者；公开分发前请确认授权。

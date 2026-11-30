@@ -348,8 +348,14 @@ namespace DuckGame
                 camera.width = 320f;
                 camera.height = 320f / Game.camera.aspect;
             }
+            // World layers (game/blocks/parallax/...) take the full surface so
+            // the scene fills a 20:9 phone; UI layers (HUD) keep the authored
+            // 16:9 letterbox and stay undistorted. allowTallAspect is false for
+            // 16:9 cameras too, so cutscenes and menus land on the letterbox.
             if (allowTallAspect)
                 Graphics.SetFullViewport();
+            else
+                Graphics.SetLetterboxViewport();
             try
             {
                 if (isTargetDraw & transparent && _target != null)
@@ -490,8 +496,8 @@ namespace DuckGame
                 Graphics.SetRenderTarget(_oldRenderTarget);
                 Graphics.viewport = _oldViewport;
             }
-            if (!allowTallAspect)
-                return;
+            // Paired with Begin: whichever viewport was bound there is undone
+            // here, so a UI layer never leaves the surface on its letterbox.
             Graphics.RestoreOldViewport();
         }
 

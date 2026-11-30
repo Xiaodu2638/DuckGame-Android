@@ -1,4 +1,4 @@
-﻿using Mono.Cecil;
+using Mono.Cecil;
 using NAudio.MediaFoundation;
 using System;
 using System.Collections.Generic;
@@ -94,6 +94,9 @@ namespace DuckGame
         private UIMenu _ttsMenu;
         private UIMenu _blockMenu;
         private UIMenu _modConfigMenu;
+#if ANDROID
+        private UIMenu _androidMenu;
+#endif
         private UICloudManagement _cloudManagerMenu;
         private bool _shouldUpdateRebuilt;
         private bool _enterEditor;
@@ -512,6 +515,14 @@ namespace DuckGame
             _optionsMenu.Add(new UIMenuItem("EDIT CONTROLS", new UIMenuActionOpenMenuCallFunction(_optionsMenu, _controlConfigMenu, new UIMenuActionOpenMenuCallFunction.Function(UIControlConfig.ResetWarning)), backButton: true), true);
             _optionsMenu.Add(new UIMenuItem("GRAPHICS", new UIMenuActionOpenMenu(_optionsMenu, _graphicsMenu), backButton: true), true);
             _optionsMenu.Add(new UIMenuItem("AUDIO", new UIMenuActionOpenMenu(_optionsMenu, _audioMenu), backButton: true), true);
+#if ANDROID
+            // Platform switches that used to live in the removed native
+            // launcher; the title screen builds its own options menu, so it
+            // needs its own copy of the submenu.
+            _androidMenu = Options.CreateAndroidMenu(_optionsMenu);
+            _optionsMenu.Add(new UIMenuItem("|DGGREEN|ANDROID",
+                new UIMenuActionOpenMenu(_optionsMenu, _androidMenu), backButton: true), true);
+#endif
             _cloudConfigMenu = new UIMenu("@WRENCH@SAVE DATA@SCREWDRIVER@", Layer.HUD.camera.width / 2f, Layer.HUD.camera.height / 2f, 280f, conString: "@CANCEL@BACK @SELECT@SELECT");
             _cloudDeleteConfirmMenu = new UIMenu("CLEAR SAVE DATA?", Layer.HUD.camera.width / 2f, Layer.HUD.camera.height / 2f, 280f, conString: "@SELECT@SELECT");
             _cloudManagerMenu = new UICloudManagement(_cloudConfigMenu);
@@ -558,6 +569,9 @@ namespace DuckGame
             _optionsGroup.Add(_dgrMenu, false);
             _optionsGroup.Add(_graphicsMenu, false);
             _optionsGroup.Add(_audioMenu, false);
+#if ANDROID
+            _optionsGroup.Add(_androidMenu, false);
+#endif
             Options.AddDGRToUIComp(_optionsGroup);
             if (_accessibilityMenu != null)
                 _optionsGroup.Add(_accessibilityMenu, false);

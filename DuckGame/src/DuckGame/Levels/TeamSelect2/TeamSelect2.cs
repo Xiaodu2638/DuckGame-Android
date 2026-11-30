@@ -1090,6 +1090,16 @@ namespace DuckGame
                 _playOnlineMenu.Add(new UIMenuItem("CREATE GAME", new UIMenuActionOpenMenuCallFunction(_playOnlineMenu, _hostGameMenu, new UIMenuActionOpenMenuCallFunction.Function(OpenHostGameMenuNonMini))), true);
             }
             _playOnlineMenu.Add(new UIMenuItem("BROWSE GAMES", new UIMenuActionOpenMenu(_playOnlineMenu, _browseGamesMenu)), true);
+#if ANDROID
+            // No Steam means no lobby list to fall back on when broadcast
+            // discovery fails (different subnet, ZeroTier/Tailscale, AP client
+            // isolation). This opens a native dialog with a real soft keyboard
+            // and joins the typed host directly.
+            _playOnlineMenu.Add(new UIMenuItem("|DGBLUE|JOIN BY IP",
+                new UIMenuActionCloseMenuCallFunction(_playOnlineGroup,
+                    new UIMenuActionCloseMenuCallFunction.Function(
+                        DuckGame.Android.AndroidHost.PromptJoinByIp))), true);
+#endif
             _playOnlineMenu.SetBackFunction(new UIMenuActionCloseMenuCallFunction(_playOnlineGroup, new UIMenuActionCloseMenuCallFunction.Function(ClosedOnline)));
             _playOnlineMenu.Close();
             _playOnlineGroup.Add(_playOnlineMenu, false);

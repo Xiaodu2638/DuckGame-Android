@@ -130,8 +130,9 @@ namespace DuckGame.Android
         private const string PrefsName = "duckgame_controls";
 
         // Versioned so positions saved by the flat text-button layout are
-        // ignored rather than applied to this circular one.
-        private const string KeyPrefix = "control_v3_";
+        // ignored rather than applied to this circular one. v4 added the
+        // ONLINE key, so older v3 layouts no longer describe the layout.
+        private const string KeyPrefix = "control_v4_";
 
         private sealed class Control
         {
@@ -194,6 +195,48 @@ namespace DuckGame.Android
         private int _p1Pointer = -1;
         private float _p1KnobX;
         private float _p1KnobY;
+
+        private bool _controlsEnabled = true;
+
+        /// <summary>
+        /// Master switch owned by the in-game OPTIONS -> ANDROID menu. When off
+        /// the overlay disappears and stops consuming touches, so an external
+        /// keyboard or a fully button-driven setup can claim every pixel.
+        /// The OTG auto-hide is a separate concern and lives in MainActivity.
+        ///
+        /// Deliberately not called <c>Enabled</c>: View already has that
+        /// property, and hiding it would leave the base view enabled while this
+        /// flag said otherwise.
+        /// </summary>
+        public bool ControlsEnabled
+        {
+            get => _controlsEnabled;
+            set
+            {
+                if (_controlsEnabled == value)
+                {
+                    return;
+                }
+                _controlsEnabled = value;
+                if (!value)
+                {
+                    ReleaseAll();
+                    _editMode = false;
+                }
+                Visibility = value ? ViewStates.Visible : ViewStates.Gone;
+                Invalidate();
+            }
+        }
+
+        /// <summary>Opens the drag/resize layout editor, as the EDIT chip does.</summary>
+        public void BeginEditMode()
+        {
+            if (!_controlsEnabled || _editMode)
+            {
+                return;
+            }
+            ToggleEdit();
+        }
 
         public VirtualControlsOverlay(Context context) : base(context)
         {
@@ -393,6 +436,13 @@ namespace DuckGame.Android
             AddButton("quack", "QUACK", cx - step, cy, quackD, quackD);
             AddButton("ragdoll", "RAG", cx - step, cy - step, ragD, ragD);
 
+            // --- online: PLAY ONLINE opens with MENU2 (Q on the keyboard
+            // profile). Without an external keyboard the LAN browser would be
+            // unreachable on touch, so it gets its own key. Parked in the top
+            // right: it is only pressed from the lobby, never mid-fight.
+            AddButton("lan", "ONLINE", SafeRight - pad - quackD / 2f,
+                SafeTop + pad + quackD / 2f, quackD, quackD);
+
             // --- menu: top centre, clear of both thumbs -------------------
             AddButton("menu", "MENU", (SafeLeft + SafeRight) / 2f,
                 SafeTop + pad + 22f * u + shootD * 0.32f, shootD * 0.82f, shootD * 0.82f);
@@ -466,7 +516,7 @@ namespace DuckGame.Android
             editor.Apply();
         }
 
-        private void ResetLayout()
+        internal void ResetLayout()
         {
             _prefs.Edit().Clear().Apply();
             BuildDefaultLayout();
@@ -755,6 +805,24 @@ namespace DuckGame.Android
                     }
                     break;
                 }
+
+                case "lan":
+                {
+                    // Globe with a meridian: PLAY ONLINE / LAN browser.
+                    float r = s * 0.60f;
+                    canvas.DrawCircle(cx, cy, r, stroke);
+                    canvas.DrawLine(cx - r, cy, cx + r, cy, stroke);
+                    using (var meridian = new Path())
+                    {
+                        meridian.MoveTo(cx, cy - r);
+                        meridian.CubicTo(cx + r * 0.62f, cy - r * 0.5f,
+                            cx + r * 0.62f, cy + r * 0.5f, cx, cy + r);
+                        meridian.CubicTo(cx - r * 0.62f, cy + r * 0.5f,
+                            cx - r * 0.62f, cy - r * 0.5f, cx, cy - r);
+                        canvas.DrawPath(meridian, stroke);
+                    }
+                    break;
+                }
             }
         }
 
@@ -995,6 +1063,9 @@ namespace DuckGame.Android
                 case "grab": return Sdl.SDL_Scancode.SDL_SCANCODE_G;
                 case "quack": return Sdl.SDL_Scancode.SDL_SCANCODE_E;
                 case "ragdoll": return Sdl.SDL_Scancode.SDL_SCANCODE_F;
+                // Triggers.Menu2 on the "KEYBOARD P1" profile, which is what the
+                // lobby listens to for PLAY ONLINE.
+                case "lan": return Sdl.SDL_Scancode.SDL_SCANCODE_Q;
                 default: return Sdl.SDL_Scancode.SDL_SCANCODE_UNKNOWN;
             }
         }

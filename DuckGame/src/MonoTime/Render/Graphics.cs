@@ -1027,31 +1027,39 @@ namespace DuckGame
             _fancyBiosFont = new FancyBitmapFont("smallFont");
             _passwordFont = new SpriteMap("passwordFont", 8, 8);
 #if ANDROID
-            // Duck Game's UI/cameras are authored for a 16:9 320x180
-            // logical canvas. Android phones are often 20:9+, so render
-            // into a centered 16:9 viewport and letterbox the rest instead
-            // of stretching/cropping the whole scene.
+            // Duck Game's UI/cameras are authored for a 16:9 320x180 logical
+            // canvas, but phones are commonly 20:9. The two viewports are kept
+            // apart instead of collapsing into one:
+            //
+            //   _screenViewport  centered 16:9 rect. Graphics.width/height and
+            //                    every 2D UI coordinate come from here, so menu
+            //                    and HUD layout stays exactly as authored.
+            //   device viewport  the whole surface when widescreen world is
+            //                    on, so world layers can fill the screen and
+            //                    Resolution/FollowCam see the real aspect.
+            //
+            // Layer.Begin picks between the two per layer; see Layer.cs.
             Viewport screenViewport = d.Viewport;
-            int targetHeight = screenViewport.Height;
-            int targetWidth = (int)System.Math.Round(targetHeight * (16.0 / 9.0));
-            if (targetWidth > screenViewport.Width)
+            _screenViewport = ComputeLetterboxViewport(screenViewport.Width, screenViewport.Height);
+            if (!AndroidRuntime.WidescreenWorld)
             {
-                targetWidth = screenViewport.Width;
-                targetHeight = (int)System.Math.Round(targetWidth * (9.0 / 16.0));
+                // Legacy behaviour: everything is letterboxed to 16:9.
+                d.Viewport = _screenViewport.Value;
             }
-            Viewport gameViewport = new Viewport(
-                screenViewport.X + (screenViewport.Width - targetWidth) / 2,
-                screenViewport.Y + (screenViewport.Height - targetHeight) / 2,
-                targetWidth,
-                targetHeight
-            );
-            d.Viewport = gameViewport;
-            _screenViewport = gameViewport;
 #endif
             Viewport viewport = d.Viewport;
             double width = viewport.Width;
             viewport = d.Viewport;
             double height = viewport.Height;
+#if ANDROID
+            // The ortho matrix is what 2D UI is authored against, so it must
+            // follow the letterboxed rect, not the full widescreen surface.
+            if (_screenViewport.HasValue)
+            {
+                width = _screenViewport.Value.Width;
+                height = _screenViewport.Value.Height;
+            }
+#endif
             ref Matrix local = ref _projectionMatrix;
             Matrix.CreateOrthographicOffCenter(0f, (float)width, (float)height, 0f, 0f, 1f, out local);
             _projectionMatrix.M41 += -0.5f * _projectionMatrix.M11;
@@ -1114,16 +1122,62 @@ namespace DuckGame
 
         public static RenderTarget2D GetRenderTarget() => _currentRenderTarget;
 
+        /// <summary>
+        /// The centered 16:9 rect inside a target of the given size. This is the
+        /// rect every 2D UI coordinate is authored against.
+        /// </summary>
+        private static Viewport ComputeLetterboxViewport(int targetWidth, int targetHeight)
+        {
+            Viewport viewport = new Viewport();
+            if (targetHeight <= 0 || targetWidth <= 0)
+            {
+                return viewport;
+            }
+            if (targetWidth / (float)targetHeight < 1.77777f)
+            {
+                viewport.Width = targetWidth;
+                viewport.Height = Math.Min((int)Math.Round(targetWidth / 1.77777f), targetHeight);
+            }
+            else
+            {
+                viewport.Height = targetHeight;
+                viewport.Width = Math.Min((int)Math.Round(targetHeight * 1.77777f), targetWidth);
+            }
+            viewport.X = Math.Max((targetWidth - viewport.Width) / 2, 0);
+            viewport.Y = Math.Max((targetHeight - viewport.Height) / 2, 0);
+            viewport.MinDepth = 0f;
+            viewport.MaxDepth = 1f;
+            return viewport;
+        }
+
+        /// <summary>
+        /// The viewport covering the whole current render target.
+        /// </summary>
+        private static Viewport ComputeFullViewport(int targetWidth, int targetHeight)
+        {
+            return new Viewport(0, 0, Math.Max(targetWidth, 0), Math.Max(targetHeight, 0));
+        }
+
         public static void SetFullViewport()
         {
             _oldViewport = device.Viewport;
-            Internal_ViewportSet(new Viewport()
-            {
-                X = 0,
-                Y = 0,
-                Width = (int)_currentTargetSize.width,
-                Height = (int)_currentTargetSize.height
-            });
+            Internal_ViewportSet(ComputeFullViewport(
+                (int)_currentTargetSize.width, (int)_currentTargetSize.height));
+        }
+
+        /// <summary>
+        /// Binds the letterboxed 16:9 viewport. Used by UI layers, which must
+        /// keep the authored proportions on a widescreen phone.
+        /// </summary>
+        public static void SetLetterboxViewport()
+        {
+            _oldViewport = device.Viewport;
+            // Derived from the current target rather than the cached
+            // _screenViewport: off-screen passes (pause capture, screenshots)
+            // retarget to a different-sized target and the cache then belongs
+            // to the surface, not to that target.
+            Internal_ViewportSet(ComputeLetterboxViewport(
+                (int)_currentTargetSize.width, (int)_currentTargetSize.height));
         }
 
         public static void RestoreOldViewport() => Internal_ViewportSet(_oldViewport);
@@ -1146,24 +1200,28 @@ namespace DuckGame
             {
                 if (pForceReset || !_screenViewport.HasValue)
                 {
-                    Viewport viewport = new Viewport();
-                    if (_currentTargetSize.aspect < 1.77f)
-                    {
-                        viewport.Width = (int)_currentTargetSize.width;
-                        viewport.Height = Math.Min((int)Math.Round(_currentTargetSize.width / 1.77777f), (int)_currentTargetSize.height);
-                    }
-                    else
-                    {
-                        viewport.Height = (int)_currentTargetSize.height;
-                        viewport.Width = Math.Min((int)Math.Round(_currentTargetSize.height * 1.77777f), (int)_currentTargetSize.width);
-                    }
-                    viewport.X = Math.Max((int)((_currentTargetSize.width - viewport.Width) / 2f), 0);
-                    viewport.Y = Math.Max((int)((_currentTargetSize.height - viewport.Height) / 2f), 0);
-                    viewport.MinDepth = 0f;
-                    viewport.MaxDepth = 1f;
-                    _screenViewport = new Viewport?(viewport);
+                    _screenViewport = new Viewport?(ComputeLetterboxViewport(
+                        (int)_currentTargetSize.width, (int)_currentTargetSize.height));
                 }
+#if ANDROID
+                // Widescreen world: the surface is never letterboxed, so
+                // resolution and camera aspect come out as the real screen and
+                // the world fills it. UI layers bind the letterbox themselves in
+                // Layer.Begin. Bind the full rect here too, so the viewport is
+                // deterministic between layers rather than whatever the last
+                // layer happened to leave behind.
+                if (AndroidRuntime.WidescreenWorld)
+                {
+                    Internal_ViewportSet(ComputeFullViewport(
+                        (int)_currentTargetSize.width, (int)_currentTargetSize.height));
+                }
+                else
+                {
+                    Internal_ViewportSet(_screenViewport.Value);
+                }
+#else
                 Internal_ViewportSet(_screenViewport.Value);
+#endif
             }
             catch (Exception)
             {
@@ -1234,16 +1292,24 @@ namespace DuckGame
 
         public static void SetScissorRectangle(Rectangle r)
         {
-            float num = device.Viewport.Bounds.Width / (float)width;
+            // Scissor rects are handed in using Graphics.width/height, i.e. the
+            // 16:9 letterbox space. Under widescreen the device viewport can be
+            // the full surface, so deriving the scale from it would inflate every
+            // clip rect by the letterbox ratio. Anchor on the letterbox rect
+            // instead, which is what this always used before widescreen existed.
+            Viewport reference = _screenViewport.HasValue
+                ? _screenViewport.Value
+                : device.Viewport;
+            float num = reference.Bounds.Width / (float)width;
             if (r.width < 0f || r.height < 0f)
                 return;
             r.width *= num;
             r.height *= num;
             r.x *= num;
             r.y *= num;
-            r.x += viewport.X;
-            r.y += viewport.Y;
-            device.ScissorRectangle = (Microsoft.Xna.Framework.Rectangle)ClipRectangle(r, (Rectangle)device.Viewport.Bounds);
+            r.x += reference.X;
+            r.y += reference.Y;
+            device.ScissorRectangle = (Microsoft.Xna.Framework.Rectangle)ClipRectangle(r, (Rectangle)reference.Bounds);
         }
 
         public static void PushLayerScissor(Rectangle pRect)

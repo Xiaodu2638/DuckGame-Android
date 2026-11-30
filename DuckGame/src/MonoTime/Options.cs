@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Graphics;
 using System.Collections.Generic;
 using System.Linq;
 using System;
@@ -39,6 +39,9 @@ namespace DuckGame
         public static UIMenu _lastCreatedAccessibilityMenu;
         public static UIMenu _lastCreatedTTSMenu;
         public static UIMenu _lastCreatedBlockMenu;
+#if ANDROID
+        public static UIMenu _lastCreatedAndroidMenu;
+#endif
         public static UIMenu _lastCreatedControlsMenu;
         public static UIMenu _lastCreatedDGRMenu;
         public static UIMenu _lastCreatedDGROptimizationsMenu;
@@ -136,6 +139,26 @@ namespace DuckGame
 
         public static UIMenu controlsMenu => _controlsMenu;
 
+#if ANDROID
+        private static UIMenu _androidMenu;
+
+        /// <summary>
+        /// Platform switches that used to live in the removed native launcher:
+        /// touch controls, OTG auto-hide, storage location, mods and updates.
+        /// </summary>
+        public static UIMenu androidMenu => _androidMenu;
+
+        /// <summary>
+        /// Builds the ANDROID submenu for one options menu. Both the pause menu
+        /// (CreateOptionsMenu) and the title screen build their own options
+        /// menus, so each one calls this and adds the menu to its own group.
+        /// </summary>
+        public static UIMenu CreateAndroidMenu(UIMenu pOptionsMenu)
+        {
+            return AndroidOptionsMenu.Create(pOptionsMenu);
+        }
+#endif
+
         public static void AddMenus(UIComponent to)
         {
             to.Add(optionsMenu, false);
@@ -170,6 +193,12 @@ namespace DuckGame
                 to.Add((controlsMenu as UIControlConfig)._confirmMenu, false);
                 to.Add((controlsMenu as UIControlConfig)._warningMenu, false);
             }
+#if ANDROID
+            if (androidMenu != null)
+            {
+                to.Add(androidMenu, false);
+            }
+#endif
             to.Add(controllerWarning, false);
         }
 
@@ -208,13 +237,17 @@ namespace DuckGame
             _lastCreatedTTSMenu = tempTTSMenu;
             _lastCreatedBlockMenu = tempBlockMenu;
             _lastCreatedAudioMenu = CreateAudioMenu(optionsMenu);
-
             optionsMenu.Add(new UIText(" ", Color.White), true);
 
             optionsMenu.Add(new UIMenuItem("REBUILT|PINK|♠", new UIMenuActionOpenMenu(optionsMenu, _lastCreatedDGRMenu), backButton: true), true);
             optionsMenu.Add(new UIMenuItem("EDIT CONTROLS", new UIMenuActionOpenMenu(optionsMenu, _lastCreatedControlsMenu), backButton: true), true);
             optionsMenu.Add(new UIMenuItem("GRAPHICS", new UIMenuActionOpenMenu(optionsMenu, _lastCreatedGraphicsMenu), backButton: true), true);
             optionsMenu.Add(new UIMenuItem("AUDIO", new UIMenuActionOpenMenu(optionsMenu, _lastCreatedAudioMenu), backButton: true), true);
+#if ANDROID
+            _lastCreatedAndroidMenu = AndroidOptionsMenu.Create(optionsMenu);
+            optionsMenu.Add(new UIMenuItem("|DGGREEN|ANDROID",
+                new UIMenuActionOpenMenu(optionsMenu, _lastCreatedAndroidMenu), backButton: true), true);
+#endif
             optionsMenu.Add(new UIText(" ", Color.White), true);
             optionsMenu.Add(new UIMenuItem("USABILITY", new UIMenuActionOpenMenu(optionsMenu, _lastCreatedAccessibilityMenu), backButton: true), true);
             optionsMenu.SetBackFunction(new UIMenuActionCloseMenuCallFunction(optionsMenu, new UIMenuActionCloseMenuCallFunction.Function(OptionsMenuClosed)));
@@ -247,6 +280,9 @@ namespace DuckGame
             if (Program.IS_DEV_BUILD) _dgrDevMenu = _lastCreatedDGRDevMenu;
             _dgrChangelogMenu = _lastCreatedDGRChangelogMenu;
             _blockMenu = _lastCreatedBlockMenu;
+#if ANDROID
+            _androidMenu = _lastCreatedAndroidMenu;
+#endif
         }
 
         public static UIMenu CreateControllerWarning()

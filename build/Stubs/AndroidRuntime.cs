@@ -23,6 +23,13 @@ namespace DuckGame
         /// <summary>Set when the Android activity was launched in join mode.</summary>
         public static string JoinAddress;
 
+        /// <summary>
+        /// True when world layers render into the full screen surface instead of
+        /// a centered 16:9 letterbox. Read by the renderer (Graphics/Layer), so
+        /// the host must set it before Graphics.Initialize runs.
+        /// </summary>
+        public static bool WidescreenWorld;
+
         /// <summary>True when running under the Android host.</summary>
         public static bool IsAndroid =>
             !string.IsNullOrEmpty(StorageRoot) && !string.IsNullOrEmpty(GameRoot);

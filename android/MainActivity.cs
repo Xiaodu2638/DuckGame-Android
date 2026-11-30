@@ -18,6 +18,8 @@ namespace DuckGame.Android
 {
     [Activity(
         Label = "Duck Game Rebuilt",
+        MainLauncher = true,
+        Exported = true,
         Icon = "@drawable/icon",
         HardwareAccelerated = true,
         ScreenOrientation = ScreenOrientation.Landscape,
@@ -29,40 +31,42 @@ namespace DuckGame.Android
         private const string Tag = "DuckGameAndroid";
         private const string ContentVersion = "1.4.8.5-a2";
         private static bool _started;
-        private static string _joinAddress;
-        private string _launchMode = "host";
-        private bool _modsEnabled = true;
+
+        // Optional debug entry points, still reachable with adb:
+        //   --es duckgame_mode join --es duckgame_ip 192.168.1.6:1337
+        // The app no longer shows a menu, so with no extras it boots into the
+        // normal title screen like the desktop build.
+        private string _launchMode;
+        private string _joinAddress;
+
         private WifiManager.MulticastLock _multicastLock;
         private VirtualControlsOverlay _virtualControls;
         private InputManager _inputManager;
         private InputDeviceListener _inputDeviceListener;
         private bool _otgConnected;
-        private bool _otgAutoHide = true;
 
         protected override void OnCreate(Bundle savedInstanceState)
         {
-            // Launch mode is chosen by LauncherActivity:
-            //   host / offline / join (with duckgame_ip)
+            // No native launcher any more: the app boots straight into Duck
+            // Game's own title screen and every switch that used to live in
+            // the launcher is in OPTIONS -> ANDROID inside the game.
+            AndroidHost.Attach(this);
+
             string mode = Intent?.GetStringExtra("duckgame_mode");
             if (!string.IsNullOrEmpty(mode))
             {
                 _launchMode = mode;
-            }
-            if (_launchMode == "join")
-            {
                 _joinAddress = Intent.GetStringExtra("duckgame_ip");
             }
-            if (Intent != null && Intent.HasExtra("duckgame_mods"))
-            {
-                _modsEnabled = Intent.GetBooleanExtra("duckgame_mods", true);
-            }
-            _otgAutoHide = GetSharedPreferences("duckgame_launcher",
-                    global::Android.Content.FileCreationMode.Private)
-                .GetBoolean("otg_auto_hide", true);
 
             base.OnCreate(savedInstanceState);
             Window.AddFlags(global::Android.Views.WindowManagerFlags.KeepScreenOn);
             HideSystemUi();
+
+            // First run after the launcher was removed: make sure the shared
+            // save folder exists so mods/levels keep landing where they did.
+            PrepareStorageFolders();
+
             CreateVirtualControls();
             SetupInputDeviceWatcher();
         }
@@ -108,6 +112,7 @@ namespace DuckGame.Android
             {
                 _inputManager.UnregisterInputDeviceListener(_inputDeviceListener);
             }
+            AndroidHost.Detach(this);
             base.OnDestroy();
         }
 
@@ -137,7 +142,11 @@ namespace DuckGame.Android
 
         private void CreateVirtualControls()
         {
-            _virtualControls = new VirtualControlsOverlay(this);
+            _virtualControls = new VirtualControlsOverlay(this)
+            {
+                ControlsEnabled = AndroidHost.TouchControls
+            };
+            AndroidHost.Overlay = _virtualControls;
             AddContentView(_virtualControls, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent,
                 ViewGroup.LayoutParams.MatchParent));
@@ -188,14 +197,24 @@ namespace DuckGame.Android
             }
         }
 
-        private void RefreshOtgState()
+        internal void RefreshOtgState()
         {
             if (_inputManager == null || _virtualControls == null)
             {
                 return;
             }
 
-            if (!_otgAutoHide)
+            // Touch controls switched off in OPTIONS -> ANDROID: nothing to
+            // hide or restore, and OTG detection is irrelevant.
+            if (!AndroidHost.TouchControls)
+            {
+                _otgConnected = false;
+                _virtualControls.ControlsEnabled = false;
+                return;
+            }
+            _virtualControls.ControlsEnabled = true;
+
+            if (!AndroidHost.OtgAutoHide)
             {
                 _otgConnected = false;
                 _virtualControls.Visibility = ViewStates.Visible;
@@ -382,16 +401,26 @@ namespace DuckGame.Android
                 SysEnv.SetEnvironmentVariable("FNA_KEYBOARD_USE_SCANCODES", "1");
                 SysEnv.CurrentDirectory = root;
 
+                // The renderer reads this once, during Graphics.Initialize, so it
+                // has to be published before Program.Main runs.
+                AndroidRuntime.WidescreenWorld = AndroidHost.WidescreenWorld;
+
                 EnsureContent(root);
                 Log.Info(Tag, "Starting Duck Game from " + root);
 
+                // Same launch line as the desktop build: no start-in-lobby,
+                // no start-in-editor. The game opens on its own title screen
+                // and reaches the lobby via START, exactly like a desktop build
+                // launched with no arguments.
+                //
+                // duckgame_mode / duckgame_ip are debug-only overrides used by
+                // adb; without extras nothing is added.
                 var args = new System.Collections.Generic.List<string>
                 {
                     "-nosteam",
-                    "-nointro",
                     "-nofullscreen"
                 };
-                if (!_modsEnabled || !hasMods)
+                if (!AndroidHost.ModsEnabled || !hasMods)
                 {
                     args.Add("-nomods");
                 }
@@ -399,17 +428,12 @@ namespace DuckGame.Android
                 {
                     AndroidRuntime.JoinAddress = _joinAddress;
                     args.Add("-startinlobby");
-                    Log.Info(Tag, "Joining LAN host " + _joinAddress);
+                    Log.Info(Tag, "Debug direct join " + _joinAddress);
                 }
-                else if (_launchMode == "offline")
+                else if (_launchMode == "lobby")
                 {
                     args.Add("-startinlobby");
-                    Log.Info(Tag, "Starting offline lobby");
-                }
-                else
-                {
-                    args.Add("-testserver2");
-                    Log.Info(Tag, "Hosting LAN lobby");
+                    Log.Info(Tag, "Debug start in lobby");
                 }
 
                 Program.Main(args.ToArray());
@@ -422,6 +446,54 @@ namespace DuckGame.Android
         }
 
         /// <summary>
+        /// Creates the shared save folders when storage access is already
+        /// granted, and asks once on a fresh install. Declining is not fatal:
+        /// the game falls back to private app storage and the same switch can
+        /// be flipped later in OPTIONS -> ANDROID.
+        ///
+        /// A dialog is used instead of jumping straight into the system
+        /// settings page, which would otherwise steal focus from the booting
+        /// game.
+        /// </summary>
+        private void PrepareStorageFolders()
+        {
+            if (!AndroidHost.SaveToSharedStorage)
+            {
+                return;
+            }
+            if (AndroidHost.HasStorageAccess())
+            {
+                PrepareExternalSaveRoot();
+                return;
+            }
+
+            global::Android.Content.ISharedPreferences prefs =
+                GetSharedPreferences(AndroidHost.Prefs, global::Android.Content.FileCreationMode.Private);
+            if (prefs.GetBoolean("storage_prompted", false))
+            {
+                return;
+            }
+            prefs.Edit().PutBoolean("storage_prompted", true).Apply();
+
+            try
+            {
+                new AlertDialog.Builder(this)
+                    .SetTitle("存储位置")
+                    .SetMessage("允许“所有文件访问”后，地图和 Mods 会放在\n" +
+                                "/storage/emulated/0/DuckGameRebuilt/\n\n" +
+                                "不允许也能玩，只是改用应用私有目录。\n" +
+                                "以后可以在游戏内 OPTIONS -> ANDROID 里再开。")
+                    .SetPositiveButton("去授权", (sender, args) => AndroidHost.RequestStorageAccess())
+                    .SetNegativeButton("以后", (sender, args) => { })
+                    .Show();
+            }
+            catch (Exception e)
+            {
+                Log.Warn(Tag, "Could not show the storage prompt: " + e.Message);
+            }
+        }
+
+        /// <summary>
         /// Content is shipped as one compressed asset and unpacked once into
         /// the app's private directory, because FNA reads it through normal
         /// File/Directory APIs rather than Android's AssetManager.
@@ -430,6 +502,10 @@ namespace DuckGame.Android
         {
             try
             {
+                if (!AndroidHost.SaveToSharedStorage)
+                {
+                    return null;
+                }
                 if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
                 {
                     if (!global::Android.OS.Environment.IsExternalStorageManager)
@@ -519,3 +595,4 @@ namespace DuckGame.Android
         }
     }
 }
+

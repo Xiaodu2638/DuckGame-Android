@@ -114,6 +114,20 @@ namespace DuckGame
                 referenceH = Graphics.viewport.Height;
             }
             _pendingResolution.dimensions = new Vec2(referenceW, referenceH);
+            // Keep the swap chain on the panel size. This branch returns before
+            // the desktop code that writes PreferredBackBuffer*, so without this
+            // an Apply() left the backbuffer at whatever FNA defaulted to
+            // (800x480) while the SurfaceView stayed full screen -- the shell was
+            // scaled up by the compositor and the picture stretched sideways.
+            int backW = AndroidRuntime.SurfaceWidth;
+            int backH = AndroidRuntime.SurfaceHeight;
+            if (backW > 0 && backH > 0 &&
+                (_device.PreferredBackBufferWidth != backW || _device.PreferredBackBufferHeight != backH))
+            {
+                _device.PreferredBackBufferWidth = backW;
+                _device.PreferredBackBufferHeight = backH;
+                _device.ApplyChanges();
+            }
             _lastApplied = _pendingResolution;
             Options.LocalData.currentResolution = _pendingResolution;
             _pendingResolution = null;

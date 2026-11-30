@@ -522,6 +522,19 @@ namespace DuckGame
             else
                 e.GraphicsDeviceInformation.GraphicsProfile = GraphicsProfile.Reach;
             e.GraphicsDeviceInformation.PresentationParameters.RenderTargetUsage = RenderTargetUsage.PlatformContents;
+#if ANDROID
+            // Authoritative sizing hook: whatever this leaves in
+            // PresentationParameters is what the swap chain is created with, so
+            // the panel size survives even if something resets
+            // PreferredBackBuffer* before the device is built. Without it the
+            // buffer stayed at FNA's 800x480 default and SurfaceFlinger scaled it
+            // up to the SurfaceView, which is the stretch players saw.
+            if (AndroidRuntime.SurfaceWidth > 0 && AndroidRuntime.SurfaceHeight > 0)
+            {
+                e.GraphicsDeviceInformation.PresentationParameters.BackBufferWidth = AndroidRuntime.SurfaceWidth;
+                e.GraphicsDeviceInformation.PresentationParameters.BackBufferHeight = AndroidRuntime.SurfaceHeight;
+            }
+#endif
         }
 
         public MonoMain()
@@ -548,6 +561,17 @@ namespace DuckGame
                 _adapterW = AndroidRuntime.SurfaceWidth;
                 _adapterH = AndroidRuntime.SurfaceHeight;
             }
+            // This is the one that actually sizes the swap chain. Nothing on
+            // Android ever wrote PreferredBackBuffer*, because the only writer is
+            // Resolution.Apply() and its Android branch returns before reaching
+            // it. The device was therefore created at FNA's hardcoded default of
+            // 800x480, and SurfaceFlinger scaled that buffer up to the full
+            // SurfaceView -- full screen, but 800x480 worth of pixels stretched
+            // across 2640x1216, which is the horizontal stretch players reported
+            // and the reason the letterbox rect came out as 800x450. Set it here,
+            // before the GraphicsDevice exists, so the backbuffer is the panel.
+            graphics.PreferredBackBufferWidth = _adapterW;
+            graphics.PreferredBackBufferHeight = _adapterH;
 #endif
             if (_adapterW >= 2048 || _adapterH >= 2048)
                 fourK = true;

@@ -326,12 +326,55 @@ CI 构建、打 `android-v<N>` tag、发布 Release。
 
 ### 签名
 
-CI 目前每次都用新生成的 debug keystore，所以**每个版本签名都不同**，跨版本覆盖安装
-一定失败。这是应用内更新被移除的直接原因。
+CI 用**固定的 release keystore** 签名（存于仓库 secrets），所以任何版本都能直接覆盖
+安装到旧版上，不需要卸载，也不会丢存档。
 
-要恢复应用内更新，必须先把签名固定下来：生成一个 release keystore，放进仓库
-secrets，CI 里解码复用同一个文件。在那之前 `android/UpdateChecker.cs` 保留在仓库
-里但不参与编译（已从 csproj 的 `Compile` 项移除）。
+> 以前每次构建都新生成 debug keystore，导致每个版本证书都不同。装新版会报
+> `INSTALL_FAILED_UPDATE_INCOMPATIBLE`（部分 ROM 显示成「缺少证书」），只能先卸载
+> ——而卸载会删掉应用私有目录里的存档。这也是应用内更新被移除的原因。
+
+#### 首次配置
+
+在本地执行一次（密钥不会离开你的机器）：
+
+```powershell
+pwsh -File scripts/make-keystore.ps1
+```
+
+脚本会生成 `signing/duckgame-release.jks`（已被 `.gitignore` 排除）和它的 base64
+副本，然后打印要填的三个 secrets：
+
+| Secret | 值 |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | 脚本输出的 `.b64` 文件全部内容 |
+| `ANDROID_KEYSTORE_PASSWORD` | 你输入的 store 密码 |
+| `ANDROID_KEY_ALIAS` | 默认 `duckgame` |
+
+填在 GitHub → Settings → Secrets and variables → Actions。
+
+> **secrets 缺失时构建会直接失败**，不会悄悄退回 debug 签名。这是刻意的：静默
+> 降级会产出一个新证书的 APK，而这个错误只有装的人才会发现。
+
+#### CI 怎么做签名
+
+`.github/workflows/android-build.yml` 里有两步：
+
+1. `Provide the release keystore` —— 解码 base64 成文件，用 `keytool` 校验密码和
+   alias 是否存在，然后写进 `GITHUB_ENV`
+2. `Sign the APK with the release keystore` —— `zipalign` 对齐后用 `apksigner` 重签，
+   再用 `keytool` 从 keystore 里取出证书指纹、与 APK 实际的证书比对，**不一致就
+   失败**
+
+用 `apksigner` 显式重签而不是设 MSBuild 签名属性，是因为那些属性名无法从文档确认；
+属性写错会被静默忽略，产出的仍是新 debug 证书的包——正是要修的这个 bug，且只有安装
+时才会暴露。直接调 SDK 自己的工具就没有推断空间。
+
+#### 换机器 / 备份
+
+**keystore 一旦丢失，所有已安装的版本就再也无法更新**（只能卸载重装，存档丢失）。
+请把 `signing/duckgame-release.jks` 和密码备份到密码管理器或离线介质。
+
+keystore 绝不能提交进仓库：谁拿到它，就能签出被 Android 视为「同一个 App」的更新包。
 
 ## 代码结构
 

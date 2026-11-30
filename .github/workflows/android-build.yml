@@ -108,16 +108,63 @@ jobs:
       - name: Package game content
         run: pwsh -NoProfile -File ./scripts/package-content.ps1
 
+      # The APK is signed with a fixed release keystore supplied through
+      # repository secrets, not with the debug keystore the Android SDK generates
+      # per runner.
+      #
+      # That distinction is the whole point of this step. A per-run debug keystore
+      # gives every release a different certificate, so Android refuses to install
+      # a new APK over an existing one (INSTALL_FAILED_UPDATE_INCOMPATIBLE, which
+      # some OEM installers surface as "certificate missing"). Upgrading then
+      # meant uninstalling, and uninstalling deletes the save data.
+      #
+      # Generate the keystore once with scripts/make-keystore.ps1.
+      #
+      # Failing hard when a secret is missing is deliberate: the alternative is
+      # .NET silently falling back to a debug signature, which would produce a
+      # published APK with a new identity and reintroduce exactly the bug this
+      # fixes -- visible only to whoever tries to install it.
+      - name: Provide the release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          missing=0
+          [ -n "$KEYSTORE_BASE64" ]   || { echo "::error::Missing secret ANDROID_KEYSTORE_BASE64"; missing=1; }
+          [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::Missing secret ANDROID_KEYSTORE_PASSWORD"; missing=1; }
+          [ -n "$KEY_ALIAS" ]         || { echo "::error::Missing secret ANDROID_KEY_ALIAS"; missing=1; }
+          if [ "$missing" -ne 0 ]; then
+            echo "Generate the keystore with scripts/make-keystore.ps1 and add the" \
+                 "three secrets listed in its output. Building with a debug" \
+                 "keystore is not an option: it changes the app's signing identity" \
+                 "on every run and breaks in-place updates."
+            exit 1
+          fi
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          if [ ! -s "$KEYSTORE_FILE" ]; then
+            echo "::error::Decoded keystore is empty; ANDROID_KEYSTORE_BASE64 is not valid base64"
+            exit 1
+          fi
+
+          # Verify the keystore and that the alias exists, so a wrong password or
+          # a truncated secret fails here with a clear message instead of during
+          # the build.
+          keytool -list -keystore "$KEYSTORE_FILE" \
+                  -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
+          echo "Keystore verified; alias '$KEY_ALIAS' present."
+
+          # Committed to GITHUB_ENV so the re-sign step below sees them. Exported
+          # rather than inlined there so the password is not repeated in a second
+          # command line (GITHUB_ENV values are masked in the log).
+          echo "SIGNING_KEYSTORE=$KEYSTORE_FILE"       >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"          >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASS=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Build APK
         run: dotnet build android/DuckGame.Android.csproj -c Release
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: duckgame-android-apk
-          path: android/bin/**/*.apk
-          if-no-files-found: error
-          retention-days: 30
 
       # Publishing straight from CI keeps the 230 MB APK off the maintainer's
       # machine and guarantees the release asset is the artifact that was just
@@ -149,15 +196,90 @@ jobs:
             exit 1
           fi
           # The release asset takes its name from the file, not from an input,
-          # so stage a copy under the published name.
+          # so stage a copy under the published name. This copy is what gets
+          # signed, uploaded and published, so every artifact is the same bytes.
           ASSET="DuckGameRebuilt-Android-${{ steps.version.outputs.code }}-arm64.apk"
           cp "$APK" "$ASSET"
+          echo "path=$ASSET" >> "$GITHUB_OUTPUT"
+          echo "APK source: $APK"
+
+      # Re-sign the APK with the fixed release keystore.
+      #
+      # Done here, explicitly, rather than by setting signing MSBuild properties:
+      # the property names for that path are not something I could confirm against
+      # documentation, and a silently ignored property would publish an APK signed
+      # by the runner's throwaway debug key -- exactly the bug being fixed, and one
+      # that only shows up when someone tries to install it. Calling the tools the
+      # SDK itself uses leaves nothing to infer: the certificate on the artifact is
+      # the one from the secret, and the verification below proves it.
+      #
+      # Must run before the upload and the release, so those carry the signed file.
+      - name: Sign the APK with the release keystore
+        run: |
+          set -euo pipefail
+          ASSET="${{ steps.apk.outputs.path }}"
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          test -x "$APKSIGNER" || { echo "::error::apksigner not found in $BUILD_TOOLS"; exit 1; }
+          test -x "$ZIPALIGN"  || { echo "::error::zipalign not found in $BUILD_TOOLS"; exit 1; }
+
+          # Strip the existing signature, re-align, then sign. apksigner requires a
+          # zip-aligned input when signing an APK that will be installed on
+          # Android 6+, and the SDK's own output is already aligned, but re-running
+          # it after any rewrite is cheap and removes that as a variable.
+          "$ZIPALIGN" -p -f 4 "$ASSET" "$ASSET.aligned"
+          mv "$ASSET.aligned" "$ASSET"
+
+          # --ks-pass/--key-pass use the env form so the password never appears in
+          # the process list. The key password equals the store password because
+          # scripts/make-keystore.ps1 does not set a separate one.
+          "$APKSIGNER" sign \
+            --ks "$SIGNING_KEYSTORE" \
+            --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --ks-pass env:SIGNING_STORE_PASS \
+            --key-pass env:SIGNING_STORE_PASS \
+            "$ASSET"
+
+          # Fail the build if the artifact does not carry the keystore's own
+          # certificate. The expected digest is read from the keystore itself
+          # rather than from a fourth secret: that keeps setup to three secrets and
+          # cannot drift out of sync with the key it is meant to check.
+          EXPECTED=$(keytool -list -v -keystore "$SIGNING_KEYSTORE" \
+                      -storepass "$SIGNING_STORE_PASS" -alias "$SIGNING_KEY_ALIAS" \
+                      | grep -i 'SHA256:' | head -n1 | sed 's/.*SHA256: *//' | tr -d ':' | tr 'a-f' 'A-F')
+          ACTUAL=$("$APKSIGNER" verify --print-certs "$ASSET" \
+                   | grep -i 'certificate SHA-256 digest' | head -n1 | sed 's/.*: *//' | tr -d ':' | tr 'a-f' 'A-F')
+          echo "keystore cert: $EXPECTED"
+          echo "APK cert     : $ACTUAL"
+          if [ -z "$EXPECTED" ] || [ -z "$ACTUAL" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
+            echo "::error::Signed APK does not carry the release keystore's certificate"
+            exit 1
+          fi
+          echo "Signature verified against the release certificate."
+
           SIZE=$(stat -c%s "$ASSET")
           SHA=$(sha256sum "$ASSET" | cut -d' ' -f1 | tr 'a-f' 'A-F')
-          echo "path=$ASSET" >> "$GITHUB_OUTPUT"
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "APK: $ASSET ($SIZE bytes) sha256=$SHA"
+          echo "Signed APK: $ASSET ($SIZE bytes) sha256=$SHA"
+        id: sign
+
+      # Record the certificate actually used, so a mismatch with a previously
+      # published release is visible in the log rather than discovered at install
+      # time on a phone.
+      - name: Report the signing certificate
+        run: |
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "${{ steps.apk.outputs.path }}"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: duckgame-android-apk
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -167,17 +289,19 @@ jobs:
           files: ${{ steps.apk.outputs.path }}
           fail_on_unmatched_files: true
           body: |
-            debug-signed APK built by CI from `main` (${{ github.sha }}).
+            Signed APK built by CI from `main` (${{ github.sha }}).
 
-            - Android 7.0+ (minSdk 24), arm64-v8a primary, x86_64 included for emulators
+            - Android 15+ (minSdk 35), arm64-v8a primary, x86_64 included for emulators
+            - signed with the fixed release keystore, so this installs over any
+              earlier release without uninstalling (and without losing saves)
             - boots into Duck Game's own title screen, no native launcher
-            - `OPTIONS -> ANDROID` holds touch controls, OTG auto-hide, storage, mods, updates
+            - `OPTIONS -> ANDROID` holds touch controls, OTG auto-hide, storage, mods
             - landscape world fills the screen; menus and HUD stay 16:9
             - `PLAY ONLINE -> JOIN BY IP` for hosts that LAN broadcast cannot reach
             - LAN host / join on UDP 1337
             - external Mods and Levels under `/storage/emulated/0/DuckGameRebuilt/`
 
-            file size: ${{ steps.apk.outputs.size }} bytes
-            SHA-256: ${{ steps.apk.outputs.sha }}
+            file size: ${{ steps.sign.outputs.size }} bytes
+            SHA-256: ${{ steps.sign.outputs.sha }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

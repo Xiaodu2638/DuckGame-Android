@@ -21,3 +21,14 @@ SDL3-src/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Signing material. The release keystore must never be committed: the CI signs
+# with a copy supplied through repository secrets (see scripts/make-keystore.ps1
+# and .github/workflows/android-build.yml). Anything matching these patterns is a
+# private key or its encoded form.
+*.jks
+*.keystore
+*.p12
+signing/
+*.b64
+keystore.properties

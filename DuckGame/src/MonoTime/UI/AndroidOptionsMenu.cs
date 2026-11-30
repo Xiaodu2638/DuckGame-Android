@@ -36,7 +36,7 @@ namespace DuckGame
                     () => AndroidHost.TouchControls,
                     value => AndroidHost.TouchControls = value)));
 
-            menu.Add(new UIMenuItemToggle("Hide With Gamepad / Keyboard",
+            menu.Add(new UIMenuItemToggle("Hide With Gamepad",
                 field: new BoolBinding(
                     () => AndroidHost.OtgAutoHide,
                     value => AndroidHost.OtgAutoHide = value))

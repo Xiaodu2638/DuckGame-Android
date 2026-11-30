@@ -208,9 +208,12 @@ namespace DuckGame.Android
             {
                 if (!SaveToSharedStorage)
                 {
-                    return "IN APP PRIVATE FOLDER";
+                    return "APP PRIVATE FOLDER";
                 }
-                return HasStorageAccess() ? "IN /DuckGameRebuilt" : "NO ACCESS - USING APP FOLDER";
+                // "NO ACCESS" is the long one: the authored 2D canvas is 320
+                // wide and the menu box 260, so at the 8px-per-character menu
+                // font anything past ~28 characters runs into the border.
+                return HasStorageAccess() ? "IN /DuckGameRebuilt" : "NO ACCESS - APP FOLDER";
             }
         }
 

@@ -148,10 +148,20 @@ namespace DuckGame.Android
         /// alone was not doing it, because that path is deprecated and no longer
         /// reliably hides the bar.
         ///
-        /// WindowManagerFlags.Fullscreen is the window-level request for exactly
-        /// this and is honoured across every supported API level, so it is the
-        /// primary mechanism here; the legacy system-UI flags stay on to cover
-        /// navigation-bar hiding and their immersive behaviour.
+        /// Two mechanisms, because neither covers every API level:
+        ///
+        ///   WindowInsetsController (API 30+) is the supported way to hide the
+        ///   status and navigation bars. Its Beat system UI visibility flags
+        ///   make the bars come back only as a translucent swipe-in overlay
+        ///   instead of relayouting the game.
+        ///
+        ///   WindowManagerFlags.Fullscreen plus the legacy system-UI flags are
+        ///   the fallback for API 24..29, where WindowInsetsController does not
+        ///   exist.
+        ///
+        /// The manifest also declares android:appCategory="game", which is what
+        /// makes the system treat the app as a game (game mode, and OEM shells
+        /// hide their notifications for it) rather than a normal app.
         /// </summary>
         private void HideSystemUi()
         {
@@ -166,6 +176,26 @@ namespace DuckGame.Android
                 global::Android.Views.WindowManagerFlags.Fullscreen |
                 global::Android.Views.WindowManagerFlags.LayoutNoLimits |
                 global::Android.Views.WindowManagerFlags.LayoutInScreen);
+
+            if ((int)Build.VERSION.SdkInt >= 30)
+            {
+                global::Android.Views.IWindowInsetsController controller =
+                    Window.InsetsController;
+                if (controller != null)
+                {
+                    // Edge-to-edge: the game draws behind the bars before they
+                    // retract, so there is no resize flash. Deprecated on newer
+                    // API levels but harmless there -- VANILLA_ICE_CREAM and up
+                    // behave as if it were false anyway.
+                    Window.SetDecorFitsSystemWindows(false);
+                    controller.Hide(
+                        global::Android.Views.WindowInsets.Type.StatusBars() |
+                        global::Android.Views.WindowInsets.Type.NavigationBars());
+                    controller.SystemBarsBehavior =
+                        global::Android.Views.WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+                    return;
+                }
+            }
 
             Window.DecorView.SystemUiVisibility = (global::Android.Views.StatusBarVisibility)(
                 global::Android.Views.SystemUiFlags.LayoutStable |

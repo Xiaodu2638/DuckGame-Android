@@ -414,6 +414,16 @@ namespace DuckGame.Android
                 // StorageRoot exists so Trace() has somewhere to write.
                 AndroidRuntime.LogSink = message => Log.Info(Tag, message);
 
+                // Declare the touch pad before the game initialises its input, so
+                // Input.EnumerateGamepads (which runs once, at startup, and only
+                // wraps XInputPads that already report connected) binds a player
+                // slot to it. Doing this from the overlay constructor covers the
+                // normal path; repeating it here makes the window explicit rather
+                // than dependent on that ordering.
+                TouchGamepad.Connected = true;
+                TouchGamepad.Active = AndroidHost.TouchControls;
+                TouchGamepad.TouchControlsAllowed = AndroidHost.TouchControls;
+
                 string externalRoot = PrepareExternalSaveRoot();
                 AndroidRuntime.ExternalSaveRoot = externalRoot;
                 string modsPath = externalRoot != null

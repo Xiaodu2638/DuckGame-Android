@@ -80,6 +80,15 @@ namespace DuckGame.Android
         private readonly Paint _caption;
         private readonly Paint _captionPressed;
         private readonly Paint _editLabel;
+        // Xbox face-button colours, so the cluster reads the same as the glyphs
+        // the game itself draws for those buttons.
+        private readonly Paint _faceA;
+        private readonly Paint _faceB;
+        private readonly Paint _faceX;
+        private readonly Paint _faceY;
+        private readonly Paint _faceShoulder;
+        private readonly Paint _faceDpad;
+        private readonly Paint _faceMenu;
         private readonly Paint _selectedPaint;
         private readonly Paint _hintPaint;
         private readonly Paint _toolbarPaint;
@@ -205,6 +214,17 @@ namespace DuckGame.Android
             _captionPressed.Color = global::Android.Graphics.Color.Argb(255, 255, 255, 255);
             _captionPressed.TextAlign = Paint.Align.Center;
 
+            // Filled, colour-coded buttons for the face cluster, shoulders, D-pad
+            // and menu keys. Opaque enough to read over any scene, and drawn
+            // lighter when pressed so the feedback survives the fill.
+            _faceA = FacePaint(110, 220, 90);
+            _faceB = FacePaint(230, 70, 70);
+            _faceX = FacePaint(70, 110, 235);
+            _faceY = FacePaint(245, 165, 40);
+            _faceShoulder = FacePaint(150, 60, 170);
+            _faceDpad = FacePaint(165, 165, 165);
+            _faceMenu = FacePaint(95, 95, 95);
+
             _editLabel = new Paint(PaintFlags.AntiAlias);
             _editLabel.Color = global::Android.Graphics.Color.Argb(235, 255, 230, 120);
             _editLabel.TextAlign = Paint.Align.Center;
@@ -309,14 +329,18 @@ namespace DuckGame.Android
         }
 
         /// <summary>
-        /// An Xbox controller, mirrored onto glass: left stick bottom-left, right
-        /// stick bottom-right, ABXY diamond above the right stick, shoulders
-        /// above those, and Start/Back at the top centre.
+        /// A gamepad mirrored onto glass, laid out like a physical controller:
+        /// a D-pad in the upper left, the coloured ABXY cluster in the upper
+        /// right, LB/RB outboard of the sticks, and the two analogue sticks
+        /// across the bottom.
         ///
-        /// The arrangement follows the physical pad rather than a generic
-        /// mobile-action layout because the game now receives a gamepad: matching
-        /// the hardware means the glyphs the game draws and the prompts it shows
-        /// describe controls that are actually where the player's thumbs are.
+        /// The D-pad exists because it is its own set of controls on the real
+        /// pad (MenuUp/MenuDown/MenuLeft/MenuRight map to it), and the sticks
+        /// sit at the bottom where the thumbs rest.
+        ///
+        /// ORDER MATTERS BELOW: the sticks are added first so the D-pad and the
+        /// face cluster, which reach into the upper half, win any ambiguous touch
+        /// against them.
         /// </summary>
         private void BuildDefaultLayout()
         {
@@ -325,68 +349,98 @@ namespace DuckGame.Android
             float u = _dp * UiScale;
             float pad = Math.Max(10f * u, SafeWidth * 0.022f);
 
-            // --- frames -----------------------------------------------------
-            float stick = Math.Min(Math.Min(SafeHeight * 0.34f, 132f * u), SafeWidth * 0.22f);
-            float buttonD = Math.Min(Math.Min(SafeHeight * 0.135f, 56f * u), SafeWidth * 0.10f);
+            float stick = Math.Min(Math.Min(SafeHeight * 0.30f, 128f * u), SafeWidth * 0.20f);
+            float buttonD = Math.Min(Math.Min(SafeHeight * 0.125f, 52f * u), SafeWidth * 0.088f);
             float stickR = stick / 2f;
-            float buttonR = buttonD / 2f;
 
-            // --- left stick, bottom-left ------------------------------------
+            // --- sticks, bottom row -----------------------------------------
+            float stickCY = SafeBottom - pad - stickR;
             AddStick("lstick", "L STICK",
-                SafeLeft + pad + stickR,
-                SafeBottom - pad - stickR,
+                SafeLeft + pad + stickR + buttonD * 0.35f,
+                stickCY,
                 stick);
-
-            // --- right stick, bottom-right ----------------------------------
-            // The right stick is not decorative: CowboyPistol aims with it, Vote
-            // uses it to pick a ballot, Duck.tounge points the tongue, and the
-            // editor pans the camera. It stays in the corner where the hardware
-            // has it.
             AddStick("rstick", "R STICK",
-                SafeRight - pad - stickR,
-                SafeBottom - pad - stickR,
+                SafeRight - pad - stickR - buttonD * 0.35f,
+                stickCY,
                 stick);
 
-            // --- ABXY diamond, above the right stick -------------------------
-            // The whole diamond is lifted so that its lowest button (A) clears
-            // the stick's hit circle. That circle is large on a 20:9 phone
-            // (~190px radius), so the gap has to be computed rather than eyeballed:
-            // anchoring the diamond near the stick put A inside it and every A
-            // press became a stick drag. The diamond's own half-height is
-            // step + buttonR, and the clearance below it is one button radius plus
-            // padding, so the stick can never swallow the bottom button.
-            float diamondCX = SafeRight - pad - stickR - buttonR - pad * 0.9f;
-            float step = buttonD * 1.06f;
-            float diamondCY = SafeBottom - pad - stick - (step + buttonR) - pad * 0.5f;
+            // --- D-pad, upper left ------------------------------------------
+            // Four separate square-ish buttons in a cross, like the picture. The
+            // whole cross starts below the EDIT toolbar so the toolbar cannot
+            // shadow the up button, and steps in from the edge so the left button
+            // does not sit under the left thumb's stick travel.
+            float dpadCX = SafeLeft + pad + buttonD * 1.55f;
+            float dpadCY = SafeTop + pad + buttonD * 2.35f;
+            float dpadStep = buttonD * 1.12f;
+            AddButton("dup", "\u2191", dpadCX, dpadCY - dpadStep, buttonD, buttonD);
+            AddButton("ddown", "\u2193", dpadCX, dpadCY + dpadStep, buttonD, buttonD);
+            AddButton("dleft", "\u2190", dpadCX - dpadStep, dpadCY, buttonD, buttonD);
+            AddButton("dright", "\u2192", dpadCX + dpadStep, dpadCY, buttonD, buttonD);
 
+            // --- ABXY, upper right ------------------------------------------
+            // Coloured per Xbox convention (A green, B red, X blue, Y orange) so
+            // the on-screen cluster reads the same as the glyphs the game draws.
+            float diamondCX = SafeRight - pad - buttonD * 1.55f;
+            float diamondCY = SafeTop + pad + buttonD * 2.35f;
+            float step = buttonD * 1.12f;
             AddButton("a", "A", diamondCX, diamondCY + step, buttonD, buttonD);
             AddButton("b", "B", diamondCX + step, diamondCY, buttonD, buttonD);
             AddButton("x", "X", diamondCX - step, diamondCY, buttonD, buttonD);
             AddButton("y", "Y", diamondCX, diamondCY - step, buttonD, buttonD);
 
-            // --- shoulders / triggers ---------------------------------------
-            // RB is ragdoll and LB is strafe. They are stacked just above the
-            // diamond's upper corners rather than above the whole diamond: that
-            // keeps them clear of the top button on a tall narrow play band and
-            // stops them reaching up into the START/BACK row at the top centre.
-            float shoulderW = buttonD * 1.18f;
-            float shoulderH = buttonD * 0.68f;
-            float diamondTop = diamondCY - step - buttonR;
-            float shoulderY = diamondTop - pad * 0.35f - shoulderH / 2f;
-            AddButton("rb", "RB", diamondCX + step, shoulderY, shoulderW, shoulderH);
-            AddButton("lb", "LB", diamondCX - step, shoulderY, shoulderW, shoulderH);
+            // --- LB / RB, outboard and above the sticks ---------------------
+            // In the reference these sit at the outer edge, clear of the sticks,
+            // roughly level with the top of each stick. Placed on the stick's axis
+            // they overlapped it heavily (centres ~168px apart against ~253px of
+            // radii), so they are lifted above the stick's hit circle instead.
+            float shoulderD = buttonD * 0.94f;
+            float shoulderCY = stickCY - stickR - pad * 0.55f - shoulderD / 2f;
+            AddButton("lb", "LB", SafeLeft + pad + shoulderD / 2f, shoulderCY,
+                shoulderD, shoulderD);
+            AddButton("rb", "RB", SafeRight - pad - shoulderD / 2f, shoulderCY,
+                shoulderD, shoulderD);
 
-            // --- Start / Back, top centre -----------------------------------
-            // Start opens and closes the pause menu and is what joins a lobby
-            // slot. Back opens the second menu (PLAY ONLINE in the lobby),
-            // which is the one touch-only players could not reach before.
-            float menuW = buttonD * 0.92f;
-            float menuH = buttonD * 0.72f;
-            float menuY = SafeTop + pad + menuH / 2f;
-            AddButton("start", "START", (SafeLeft + SafeRight) / 2f - menuW * 0.20f, menuY,
-                menuW, menuH);
-            AddButton("back", "BACK", (SafeLeft + SafeRight) / 2f + menuW * 0.80f + pad * 0.4f,
-                menuY, menuW, menuH);
+            // --- START / BACK, top centre -----------------------------------
+            // Not in the reference picture, but the game needs both: START opens
+            // the pause menu and is what joins a lobby slot, BACK opens the second
+            // menu (PLAY ONLINE). Parked in the dead space at the top centre,
+            // between the D-pad and the face cluster, where nothing else reaches.
+            float menuD = buttonD * 0.80f;
+            float menuY = SafeTop + pad + menuD / 2f;
+            AddButton("start", "START", (SafeLeft + SafeRight) / 2f - menuD * 0.62f, menuY,
+                menuD * 1.5f, menuD);
+            AddButton("back", "BACK", (SafeLeft + SafeRight) / 2f + menuD * 0.62f, menuY,
+                menuD * 1.5f, menuD);
+        }
+
+        /// <summary>A filled button colour that stays readable over the scene.</summary>
+        private static Paint FacePaint(int r, int g, int b)
+        {
+            Paint paint = new Paint(PaintFlags.AntiAlias);
+            paint.Color = global::Android.Graphics.Color.Argb(215, r, g, b);
+            paint.SetStyle(Paint.Style.Fill);
+            return paint;
+        }
+
+        /// <summary>The filled colour for a control, or null to use the outline style.</summary>
+        private Paint FacePaintFor(string id)
+        {
+            switch (id)
+            {
+                case "a": return _faceA;
+                case "b": return _faceB;
+                case "x": return _faceX;
+                case "y": return _faceY;
+                case "lb":
+                case "rb": return _faceShoulder;
+                case "dup":
+                case "ddown":
+                case "dleft":
+                case "dright": return _faceDpad;
+                case "start":
+                case "back": return _faceMenu;
+                default: return null;
+            }
         }
 
         private void AddStick(string id, string label, float cx, float cy, float size)
@@ -472,12 +526,15 @@ namespace DuckGame.Android
 
         private void UpdateToolbarLayout()
         {
-            // Toolbar lives inside the play band too, so RESET cannot overlap
-            // the start button when the window is wider than 16:9.
+            // The toolbar sits in the free strip along the top edge, between the
+            // D-pad and the face cluster: the D-pad now occupies the upper left
+            // and ABXY the upper right, so a toolbar pinned to the left corner
+            // would land on top of the up arrow. START and BACK share this strip
+            // on the centre line, so the toolbar is pushed below them.
             float margin = 12f * _dp;
-            float top = margin + 35f * _dp;
+            float top = margin + 35f * _dp + 44f * _dp;
             float cx = (SafeLeft + SafeRight) / 2f;
-            _editRect = new RectF(SafeLeft + margin, top, SafeLeft + margin + 64f * _dp, top + 32f * _dp);
+            _editRect = new RectF(cx - 32f * _dp, top, cx + 32f * _dp, top + 32f * _dp);
             _minusRect = new RectF(cx - 136f * _dp, top, cx - 96f * _dp, top + 32f * _dp);
             _plusRect = new RectF(cx - 88f * _dp, top, cx - 48f * _dp, top + 32f * _dp);
             _resetRect = new RectF(cx - 40f * _dp, top, cx + 40f * _dp, top + 32f * _dp);
@@ -621,13 +678,48 @@ namespace DuckGame.Android
         {
             bool down = _pressed.Contains(control.Id) && !_editMode;
             RectF bounds = control.Bounds;
+            Paint face = FacePaintFor(control.Id);
 
-            if (control.Round)
+            // Round controls (the face cluster, shoulders) are circles; the D-pad
+            // and menu keys are rounded squares, as in the reference layout.
+            bool roundShape = control.Round || control.Id == "a" || control.Id == "b" ||
+                              control.Id == "x" || control.Id == "y" ||
+                              control.Id == "lb" || control.Id == "rb";
+
+            if (face != null)
             {
-                float radius = control.Radius;
-                canvas.DrawCircle(control.CX, control.CY, radius,
+                // Colour-coded fill. Pressed lightens the same hue rather than
+                // replacing it, so the button never loses its identity mid-press.
+                Paint fill = down ? _buttonFillPressed : face;
+                if (roundShape)
+                {
+                    canvas.DrawCircle(control.CX, control.CY, control.Radius, fill);
+                }
+                else
+                {
+                    float round = Math.Min(bounds.Width(), bounds.Height()) * 0.28f;
+                    canvas.DrawRoundRect(bounds, round, round, fill);
+                }
+                if (down)
+                {
+                    // A second, brighter pass keeps the press visible on top of an
+                    // already-opaque colour.
+                    if (roundShape)
+                    {
+                        canvas.DrawCircle(control.CX, control.CY, control.Radius, _buttonStrokePressed);
+                    }
+                    else
+                    {
+                        float round = Math.Min(bounds.Width(), bounds.Height()) * 0.28f;
+                        canvas.DrawRoundRect(bounds, round, round, _buttonStrokePressed);
+                    }
+                }
+            }
+            else if (control.Round)
+            {
+                canvas.DrawCircle(control.CX, control.CY, control.Radius,
                     down ? _buttonFillPressed : _buttonFill);
-                canvas.DrawCircle(control.CX, control.CY, radius,
+                canvas.DrawCircle(control.CX, control.CY, control.Radius,
                     down ? _buttonStrokePressed : _buttonStroke);
             }
             else
@@ -687,12 +779,15 @@ namespace DuckGame.Android
                 case "b": return "B";
                 case "x": return "X";
                 case "y": return "Y";
-                // Bumper labels sit on a wide, short button, so the font is
-                // scaled from the height there and the caption stays short.
                 case "lb": return "LB";
                 case "rb": return "RB";
                 case "start": return "START";
                 case "back": return "BACK";
+                // Arrows rather than words: they read at any size and language.
+                case "dup": return "\u2191";
+                case "ddown": return "\u2193";
+                case "dleft": return "\u2190";
+                case "dright": return "\u2192";
                 default: return string.Empty;
             }
         }
@@ -1006,6 +1101,10 @@ namespace DuckGame.Android
                 case "rb": return PadButton.RightShoulder;
                 case "start": return PadButton.Start;
                 case "back": return PadButton.Back;
+                case "dup": return PadButton.DPadUp;
+                case "ddown": return PadButton.DPadDown;
+                case "dleft": return PadButton.DPadLeft;
+                case "dright": return PadButton.DPadRight;
                 default: return 0;
             }
         }

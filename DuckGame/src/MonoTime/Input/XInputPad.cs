@@ -807,7 +807,30 @@ namespace DuckGame
         };
         private bool _connectedState;
         public int ControllerType = 0;
-        public override bool isConnected => _connectedState;
+
+        /// <summary>
+        /// A pad counts as present if FNA sees hardware OR the touch overlay is
+        /// presenting pad 0. This is what makes the whole arrangement work:
+        /// <see cref="Input.EnumerateGamepads"/> only wraps an XInputPad into a
+        /// GenericController when <c>isConnected</c> is already true, and that
+        /// enumeration runs once at startup. A touch-only device therefore has to
+        /// report itself connected from the very first read, otherwise it never
+        /// gets wrapped and no player slot can ever be bound to it.
+        ///
+        /// Computing it instead of caching it in GetState also means the overlay
+        /// can be turned on later without waiting for a re-enumeration.
+        /// </summary>
+        public override bool isConnected
+        {
+            get
+            {
+                if (_connectedState)
+                {
+                    return true;
+                }
+                return index == 0 && TouchGamepad.Active && TouchGamepad.Connected;
+            }
+        }
 
         public override bool allowStartRemap => true;
 

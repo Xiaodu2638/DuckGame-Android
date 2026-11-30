@@ -152,6 +152,17 @@ namespace DuckGame.Android
             ToggleEdit();
         }
 
+        /// <summary>
+        /// Drops every pointer, highlight and pad button without changing any
+        /// setting. Used when the overlay is hidden (OTG auto-hide) but still
+        /// enabled: hiding stops pointer events, so the "up" that would release a
+        /// held button never arrives and it would come back looking held.
+        /// </summary>
+        internal void ReleaseHeldInput()
+        {
+            ReleaseAll();
+        }
+
         public VirtualControlsOverlay(Context context) : base(context)
         {
             _dp = Resources.DisplayMetrics.Density;
@@ -215,9 +226,13 @@ namespace DuckGame.Android
             _toolbarPaint.TextSize = 24f;
 
             // The pad exists from the moment the overlay does, so the game sees a
-            // connected controller at boot instead of after the first touch.
+            // connected controller at boot instead of after the first touch. The
+            // gamepad flags are seeded from the constructor's _controlsEnabled so
+            // the short-circuit in the property setter cannot leave them stale
+            // when the host assigns the stored option right after construction.
             TouchGamepad.Connected = true;
             TouchGamepad.Active = _controlsEnabled;
+            TouchGamepad.TouchControlsAllowed = _controlsEnabled;
 
             SetWillNotDraw(false);
         }
@@ -754,6 +769,13 @@ namespace DuckGame.Android
             {
                 if (!control.Stick && Hits(control, x, y))
                 {
+                    // A second finger landing on a button that is already held
+                    // must not take it over: releasing either finger would then
+                    // clear the button while the other is still down.
+                    if (_pressed.Contains(control.Id))
+                    {
+                        return true;
+                    }
                     _buttonPointers[pointerId] = control;
                     _pressed.Add(control.Id);
                     TouchGamepad.SetButton(ButtonFor(control.Id), true);

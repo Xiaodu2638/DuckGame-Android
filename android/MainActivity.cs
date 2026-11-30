@@ -331,11 +331,13 @@ namespace DuckGame.Android
             }
 
             // A hidden view stops receiving pointer events, including the "up"
-            // that would release a held button. Clear the pad before hiding so an
-            // external controller never inherits a stuck input from the overlay.
+            // that would release a held button. Clear the overlay's own pressed
+            // highlights as well as the pad state, so nothing looks held when the
+            // overlay comes back and an external controller never inherits a
+            // stuck input from it.
             if (external)
             {
-                TouchGamepad.ReleaseAll();
+                _virtualControls.ReleaseHeldInput();
             }
             _virtualControls.Visibility = external ? ViewStates.Gone : ViewStates.Visible;
         }

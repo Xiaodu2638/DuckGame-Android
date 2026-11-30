@@ -1213,6 +1213,21 @@ namespace DuckGame
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
         protected override void Update(GameTime gameTime)
         {
+#if ANDROID
+            // Backgrounded: do not advance the game. Android freezes or destroys
+            // the GL context when the Activity is not visible, so running the
+            // loop here only produces work against a context that is not there,
+            // and the resumed process then presents a stale surface. Parking is
+            // also what stops the game from burning battery in the background.
+            //
+            // Held input is released on the host side in OnPause, so nothing can
+            // stay stuck down across the trip either.
+            if (AndroidRuntime.Paused)
+            {
+                System.Threading.Thread.Sleep(50);
+                return;
+            }
+#endif
             if (!initializedFPS && Graphics.inFocus)
             {
                 initializedFPS = true;
@@ -1234,9 +1249,17 @@ namespace DuckGame
                 Program.main.Exit();
             }
 #if ANDROID
-            // SDL3's Android window does not always raise the desktop-style
-            // focus events FNA expects. The Activity is foreground by the
-            // time the game loop runs, so keep input enabled.
+            // SDL3's Android window does not reliably raise the desktop-style
+            // focus events FNA expects: reading the INPUT_FOCUS flag there was
+            // not trustworthy enough to gate input on, and Graphics.inFocus
+            // controls every input path (Input, Keyboard, Mouse, the editor), so
+            // a false negative would make the game uncontrollable.
+            //
+            // Kept unconditional, as before. The backgrounded-render problem is
+            // handled in Update/Draw instead: while AndroidRuntime.Paused is set
+            // (the host raises it in OnPause and clears it in OnResume) the loop
+            // sleeps instead of updating or drawing, so the game stops hammering
+            // a GL context Android has already frozen or destroyed.
             framesBackInFocus = 100L;
             Graphics.mouseVisible = false;
 #else
@@ -1687,6 +1710,16 @@ namespace DuckGame
         [HandleProcessCorruptedStateExceptions, SecurityCritical]
         protected override void Draw(GameTime gameTime)
         {
+#if ANDROID
+            // Nothing to present while backgrounded, and drawing into a frozen
+            // GL context is what left the surface stale for the next resume.
+            // Update() is parked on the same flag, so skipping here keeps the
+            // pair consistent.
+            if (AndroidRuntime.Paused)
+            {
+                return;
+            }
+#endif
             int num = started ? 1 : 0;
             ++framesSinceFocusChange;
             if (loseDevice > 0)

@@ -45,6 +45,28 @@ namespace DuckGame
 
         public static int SurfaceHeight;
 
+        private static volatile bool _paused;
+
+        /// <summary>
+        /// True while the Activity is not in the foreground, set by the host in
+        /// OnPause and cleared in OnResume.
+        ///
+        /// The game loop reads this and parks instead of updating or drawing.
+        /// Without it the loop kept running at full speed in the background
+        /// against a GL context Android had already frozen or destroyed, and
+        /// coming back presented a stale surface: the "picture is frozen after
+        /// switching away" report. It is separate from Graphics.inFocus on
+        /// purpose, because that flag also gates every input path and a false
+        /// negative there would make the game uncontrollable.
+        ///
+        /// volatile: written on the UI thread, polled on the game thread.
+        /// </summary>
+        public static bool Paused
+        {
+            get => _paused;
+            set => _paused = value;
+        }
+
         /// <summary>True when running under the Android host.</summary>
         public static bool IsAndroid =>
             !string.IsNullOrEmpty(StorageRoot) && !string.IsNullOrEmpty(GameRoot);

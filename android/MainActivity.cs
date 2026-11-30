@@ -79,12 +79,20 @@ namespace DuckGame.Android
         protected override void OnResume()
         {
             base.OnResume();
+            // Unpark the loop before anything else, so the game thread is free
+            // to run as soon as the surface is valid again.
+            AndroidRuntime.Paused = false;
             // OnPause turns the pad off so a held button cannot survive the
             // background; turn it back on for whichever state the touch option
             // and OTG detection settle on in RefreshOtgState.
             TouchGamepad.Connected = true;
             TouchGamepad.TouchControlsAllowed = AndroidHost.TouchControls;
             RefreshOtgState();
+            // Active is cleared in OnPause and nothing restored it, so a plain
+            // pause/resume (home button, notification shade, app switch) came
+            // back with the overlay drawn but inert: every touch was ignored.
+            // Must run after RefreshOtgState so _otgConnected is current.
+            TouchGamepad.Active = AndroidHost.TouchControls && !_otgConnected;
             try
             {
                 var wifi = (WifiManager)GetSystemService(global::Android.Content.Context.WifiService);
@@ -117,6 +125,11 @@ namespace DuckGame.Android
             // also stops the pad from claiming input while in the background.
             TouchGamepad.ReleaseAll();
             TouchGamepad.Active = false;
+            // Park the game loop. Android freezes or tears down the GL context
+            // once the Activity is not visible; letting the loop keep drawing
+            // into it is what produced a frozen picture after coming back, and
+            // it burned battery the whole time. Cleared in OnResume.
+            AndroidRuntime.Paused = true;
             base.OnPause();
         }
 
@@ -381,10 +394,29 @@ namespace DuckGame.Android
             return new[] { "SDL3", "FAudio", "FNA3D" };
         }
 
+        private static System.Threading.Thread _gameThread;
+
         protected override void Main()
         {
             if (_started)
             {
+                // A second Main() on the same process means the Activity was
+                // recreated while the game thread is still running. Returning
+                // here ended the freshly created SDL thread immediately, which
+                // froze the picture: SDL had a new native thread with no loop on
+                // it while the old loop kept drawing to a surface nobody was
+                // presenting.
+                //
+                // The game loop owns the window and cannot move to a new SDL
+                // thread, so keep this thread parked on the original loop
+                // instead of returning. Only a real process death clears
+                // _started, and that is exactly when a fresh loop is correct.
+                Log.Info(Tag, "Main() called again; keeping the existing game thread");
+                System.Threading.Thread existing = _gameThread;
+                if (existing != null)
+                {
+                    existing.Join();
+                }
                 return;
             }
             _started = true;
@@ -398,6 +430,7 @@ namespace DuckGame.Android
                 Name = "DuckGameMain",
                 IsBackground = false
             };
+            _gameThread = gameThread;
             gameThread.Start();
             gameThread.Join();
         }

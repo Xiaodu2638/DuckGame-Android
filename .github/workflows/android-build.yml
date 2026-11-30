@@ -16,6 +16,11 @@ on:
       - 'assets/**'
       - '.github/workflows/android-build.yml'
 
+# Publishing a release writes repository contents, which the default token
+# cannot do.
+permissions:
+  contents: write
+
 concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true
@@ -105,3 +110,66 @@ jobs:
           path: android/bin/**/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      # Publishing straight from CI keeps the 230 MB APK off the maintainer's
+      # machine and guarantees the release asset is the artifact that was just
+      # built and verified, not a stale local copy.
+      #
+      # The in-app updater reads /releases/latest, parses android-v<code> and
+      # compares it against the installed versionCode, so the tag number and
+      # ApplicationVersion in the csproj have to match.
+      - name: Read app version
+        id: version
+        run: |
+          CODE=$(grep -oP '(?<=<ApplicationVersion>)[0-9]+' android/DuckGame.Android.csproj)
+          if [ -z "$CODE" ]; then
+            echo "Could not read <ApplicationVersion> from the csproj" >&2
+            exit 1
+          fi
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=android-v$CODE" >> "$GITHUB_OUTPUT"
+          echo "Release tag will be android-v$CODE"
+
+      - name: Locate APK
+        id: apk
+        run: |
+          # A fresh runner has no stale output, but sort by mtime anyway so a
+          # caching quirk can never publish the wrong binary.
+          APK=$(find android/bin -name '*.apk' -type f -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2-)
+          if [ -z "$APK" ]; then
+            echo "No APK produced" >&2
+            exit 1
+          fi
+          # The release asset takes its name from the file, not from an input,
+          # so stage a copy under the published name.
+          ASSET="DuckGameRebuilt-Android-${{ steps.version.outputs.code }}-arm64.apk"
+          cp "$APK" "$ASSET"
+          SIZE=$(stat -c%s "$ASSET")
+          SHA=$(sha256sum "$ASSET" | cut -d' ' -f1 | tr 'a-f' 'A-F')
+          echo "path=$ASSET" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "APK: $ASSET ($SIZE bytes) sha256=$SHA"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ${{ steps.version.outputs.tag }}
+          files: ${{ steps.apk.outputs.path }}
+          fail_on_unmatched_files: true
+          body: |
+            debug-signed APK built by CI from `main` (${{ github.sha }}).
+
+            - Android 7.0+ (minSdk 24), arm64-v8a primary, x86_64 included for emulators
+            - boots into Duck Game's own title screen, no native launcher
+            - `OPTIONS -> ANDROID` holds touch controls, OTG auto-hide, storage, mods, updates
+            - landscape world fills the screen; menus and HUD stay 16:9
+            - `PLAY ONLINE -> JOIN BY IP` for hosts that LAN broadcast cannot reach
+            - LAN host / join on UDP 1337
+            - external Mods and Levels under `/storage/emulated/0/DuckGameRebuilt/`
+
+            file size: ${{ steps.apk.outputs.size }} bytes
+            SHA-256: ${{ steps.apk.outputs.sha }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

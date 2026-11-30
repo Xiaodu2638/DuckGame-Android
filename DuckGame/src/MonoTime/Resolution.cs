@@ -274,19 +274,35 @@ namespace DuckGame
                 panelH = panelMode != null ? panelMode.Height : 1080;
             }
             Vec2 panel = new Vec2(panelW, panelH);
-            // Marked default in all three modes: GetDefault() falls back to
-            // Last() otherwise, and with a single entry that happens to work, but
-            // isDefault is what RestoreDefaults() and the resolution menu read to
-            // decide which entry to show as current.
-            Resolution panelFull = RegisterDisplaySize(ScreenMode.Fullscreen, new Resolution { dimensions = panel }, false);
-            Resolution panelBorderless = RegisterDisplaySize(ScreenMode.Borderless, new Resolution { dimensions = panel }, false);
-            Resolution panelWindowed = RegisterDisplaySize(ScreenMode.Windowed, new Resolution { dimensions = panel }, false, true);
-            if (panelFull != null) panelFull.isDefault = true;
-            if (panelBorderless != null) panelBorderless.isDefault = true;
-            if (panelWindowed != null) panelWindowed.isDefault = true;
+            // Recommended AND default. UIMenuItemResolution.RefreshValueList filters
+            // the non-"show all" list with `x.recommended || x == Resolution.current`,
+            // so an entry that is only isDefault still disappears from the menu as
+            // soon as Resolution.current holds a stale value from an older save.
+            Resolution panelFull = RegisterDisplaySize(ScreenMode.Fullscreen, new Resolution { dimensions = panel }, false, true);
+            Resolution panelBorderless = RegisterDisplaySize(ScreenMode.Borderless, new Resolution { dimensions = panel }, false, true);
+            Resolution panelWindowed = RegisterDisplaySize(ScreenMode.Windowed, new Resolution { dimensions = panel }, false, true, pForce: true);
+            if (panelFull != null) { panelFull.isDefault = true; panelFull.recommended = true; }
+            if (panelBorderless != null) { panelBorderless.isDefault = true; panelBorderless.recommended = true; }
+            if (panelWindowed != null) { panelWindowed.isDefault = true; panelWindowed.recommended = true; }
             SortDisplaySizes();
             RestoreDefaults();
-            DevConsole.Log(DCSection.General, "Android surface registered as " + panelW + "x" + panelH);
+            // This line is the one to ask for in a bug report: it prints what the
+            // host published, what got registered, and what the menu will show, so
+            // "the menu still says 800x480" can be traced to one of the three
+            // without guessing.
+            Resolution panelDefaultNow = GetDefault(ScreenMode.Windowed);
+            // AndroidRuntime.Log, not DevConsole.Log: the latter only appends to
+            // the in-game console, so it never reaches logcat and could not be
+            // read back from a device. This one line answers the whole question -
+            // what the host published, what got registered, what the menu will
+            // show, and how many entries each mode ended up with.
+            AndroidRuntime.Log(
+                "Android surface: published=" + AndroidRuntime.SurfaceWidth + "x" + AndroidRuntime.SurfaceHeight +
+                " registered=" + panelW + "x" + panelH +
+                " default=" + (panelDefaultNow != null ? ((int)panelDefaultNow.x).ToString() + "x" + ((int)panelDefaultNow.y).ToString() : "null") +
+                " counts F/B/W=" + supportedDisplaySizes[ScreenMode.Fullscreen].Count.ToString() + "/" +
+                supportedDisplaySizes[ScreenMode.Borderless].Count.ToString() + "/" +
+                supportedDisplaySizes[ScreenMode.Windowed].Count.ToString());
 #else
             DevConsole.Log(DCSection.General, "Enumerating display modes (" + GraphicsAdapter.DefaultAdapter.SupportedDisplayModes.Count().ToString() + " found...)");
             if (GraphicsAdapter.DefaultAdapter.CurrentDisplayMode == null)

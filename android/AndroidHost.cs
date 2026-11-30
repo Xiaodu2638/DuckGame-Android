@@ -194,15 +194,23 @@ namespace DuckGame.Android
         }
 
         /// <summary>Human readable save location, shown in the options menu.</summary>
+        /// <summary>
+        /// A short, menu-sized line describing where saves go.
+        ///
+        /// This used to be the full ExternalRoot path, which is
+        /// /storage/emulated/0/DuckGameRebuilt on a phone: far wider than any menu
+        /// box, so it printed straight through the border. The full path is still
+        /// logged to logcat (see MainActivity) for anyone who needs it.
+        /// </summary>
         public static string SaveLocationText
         {
             get
             {
                 if (!SaveToSharedStorage)
                 {
-                    return "PRIVATE STORAGE";
+                    return "IN APP PRIVATE FOLDER";
                 }
-                return HasStorageAccess() ? ExternalRoot : "SHARED (NOT GRANTED)";
+                return HasStorageAccess() ? "IN /DuckGameRebuilt" : "NO ACCESS - USING APP FOLDER";
             }
         }
 

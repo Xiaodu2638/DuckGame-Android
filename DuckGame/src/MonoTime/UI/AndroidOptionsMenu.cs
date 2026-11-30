@@ -21,8 +21,14 @@ namespace DuckGame
     {
         public static UIMenu Create(UIMenu pPrev)
         {
+            // Wider than the usual 240: this menu carries real sentences as
+            // descriptions ("Hides the touch buttons while a USB or Bluetooth
+            // keyboard/gamepad is connected") and a full save path, both of which
+            // overflowed a 240-wide box and printed straight through its border.
+            // The HUD camera is the authored 16:9 space, so this width is a
+            // fraction of the same canvas the desktop menus use.
             UIMenu menu = new UIMenu("@LWING@ANDROID@RWING@",
-                Layer.HUD.camera.width / 2f, Layer.HUD.camera.height / 2f, 240f,
+                Layer.HUD.camera.width / 2f, Layer.HUD.camera.height / 2f, 340f,
                 conString: "@CANCEL@BACK @SELECT@SELECT");
 
             menu.Add(new UIText("TOUCH CONTROLS", Colors.DGGreen, UIAlign.Left));

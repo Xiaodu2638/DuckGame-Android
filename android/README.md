@@ -90,8 +90,8 @@ https://github.com/Xiaodu2638/DuckGame-Android
 
 布局照着手柄摆：
 
-- 左上：`EDIT`，其下是方向键 `↑` `↓` `←` `→`
-- 左下：左摇杆（移动 + 菜单光标，倾斜超过 0.6 会自动生成 D-pad 按下）
+- 左上：`EDIT`
+- 左下：左摇杆，占满左下象限
 - 右下：`A` `B` `X` `Y` 菱形（A 绿 / B 红 / X 蓝 / Y 橙），贴着拇指自然落点
 - 菱形上方：`LB` / `RB`
 - 右上：`START`（暂停菜单、大厅加入）、`BACK`（第二菜单，大厅里开 `PLAY ONLINE`）
@@ -99,8 +99,9 @@ https://github.com/Xiaodu2638/DuckGame-Android
 **没有右摇杆。** 它只服务西部左轮瞄准和投票选票两处，却占掉了拇指最顺手的
 那个角；去掉之后 ABXY 才能落到右下拇指区，比挂在右上角好按得多。
 
-方向键和左摇杆不重复：`MenuUp/MenuDown/MenuLeft/MenuRight` 映射在 D-pad 上，
-是菜单光标的确定走法；摇杆保持模拟量，用于移动。
+**没有十字键。** 菜单导航不需要它：`InputProfile.UpdateStickPress` 会把左摇杆
+超过 0.6 的偏移自动转成 D-pad 按下，菜单也直接接受摇杆的轴向。去掉十字键腾出了
+整个左上象限，摇杆因此能做得更大、放得更低。
 
 只做单人操作；P2 用外接手柄加入，两者可以同时工作（按位合并不是互斥替换）。
 
@@ -291,7 +292,7 @@ Android 不允许侧载应用静默安装，所以最后一步必须由用户点
 这样"摇杆推到了"和"菜单高亮动了"是同一时刻。
 
 布局按手柄摆位：左摇杆在左下，ABXY 菱形在右下拇指落点，`LB`/`RB` 在菱形上方，
-方向键在左上、`EDIT` 之上。控件尺寸随屏幕短边缩放（0.72~1.45 倍），异形屏下按安全区避让。
+`EDIT` 在左上，其余按象限分布。控件尺寸随屏幕短边缩放（0.72~1.45 倍），异形屏下按安全区避让。
 
 ### 编辑布局
 
@@ -450,7 +451,7 @@ lanjoin 192.168.1.6:1337
   - 启动参数与电脑一致（不再强制进大厅）；OTG 设备监听与自动隐藏
   - 启动游戏前把 `WidescreenWorld` 发布给渲染器
 - [android/VirtualControls.cs](VirtualControls.cs)
-  - Xbox 手柄布局：左摇杆 + 方向键 + 彩色 ABXY + LB/RB + START/BACK；总开关、编辑模式、布局持久化
+  - Xbox 手柄子集：大左摇杆 + 彩色 ABXY + LB/RB + START/BACK；总开关、编辑模式、布局持久化
   - 不再注入 SDL 键盘事件，改成写 `TouchGamepad`
 - [build/Stubs/TouchGamepad.cs](../build/Stubs/TouchGamepad.cs)
   - 触屏手柄的线程安全状态容器（按钮位掩码、双摇杆、扳机）

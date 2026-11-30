@@ -93,7 +93,6 @@ namespace DuckGame.Android
         private readonly Paint _faceX;
         private readonly Paint _faceY;
         private readonly Paint _faceShoulder;
-        private readonly Paint _faceDpad;
         private readonly Paint _faceMenu;
         private readonly Paint _selectedPaint;
         private readonly Paint _hintPaint;
@@ -232,7 +231,6 @@ namespace DuckGame.Android
             _faceX = FacePaint(70, 110, 235);
             _faceY = FacePaint(245, 165, 40);
             _faceShoulder = FacePaint(150, 60, 170);
-            _faceDpad = FacePaint(165, 165, 165);
             _faceMenu = FacePaint(95, 95, 95);
 
             _editLabel = new Paint(PaintFlags.AntiAlias);
@@ -352,18 +350,17 @@ namespace DuckGame.Android
         }
 
         /// <summary>
-        /// A gamepad mirrored onto glass, laid out like a physical controller:
-        /// a D-pad in the upper left, the coloured ABXY cluster in the upper
-        /// right, LB/RB outboard of the sticks, and the two analogue sticks
-        /// across the bottom.
+        /// A subset of an Xbox pad, positioned for thumbs rather than to mirror
+        /// the plastic: one large analogue stick bottom-left, the coloured ABXY
+        /// cluster bottom-right, LB/RB above it, START/BACK top-right, and the
+        /// EDIT chip top-left.
         ///
-        /// The D-pad exists because it is its own set of controls on the real
-        /// pad (MenuUp/MenuDown/MenuLeft/MenuRight map to it), and the sticks
-        /// sit at the bottom where the thumbs rest.
-        ///
-        /// ORDER MATTERS BELOW: the sticks are added first so the D-pad and the
-        /// face cluster, which reach into the upper half, win any ambiguous touch
-        /// against them.
+        /// There is no D-pad. Menu navigation does not need one: the left stick
+        /// already drives MENUUP/MENUDOWN through InputProfile.UpdateStickPress,
+        /// which turns deflection past 0.6 into DPad presses, and the menus also
+        /// accept the stick's axis directly. Dropping the cross frees the whole
+        /// upper-left quadrant for the stick, which is why it can be as large and
+        /// as low as it is here.
         /// </summary>
         private void BuildDefaultLayout()
         {
@@ -372,34 +369,23 @@ namespace DuckGame.Android
             float u = _dp * UiScale;
             float pad = Math.Max(10f * u, SafeWidth * 0.022f);
 
-            float stick = Math.Min(Math.Min(SafeHeight * 0.34f, 140f * u), SafeWidth * 0.22f);
+            // The stick is the primary control, so it gets the largest budget and
+            // sits centred on the lower-left quadrant, clear of the corner: a
+            // thumb pivots around the ball of the hand, which rests below and
+            // outboard of this point.
+            float stick = Math.Min(Math.Min(SafeHeight * 0.46f, 190f * u), SafeWidth * 0.26f);
             float buttonD = Math.Min(Math.Min(SafeHeight * 0.145f, 60f * u), SafeWidth * 0.10f);
             float stickR = stick / 2f;
 
-            // --- left stick, bottom left ------------------------------------
-            float stickCY = SafeBottom - pad - stickR;
             AddStick("lstick", "L STICK",
                 SafeLeft + pad + stickR,
-                stickCY,
+                SafeBottom - pad - stickR,
                 stick);
 
-            // --- D-pad, upper left ------------------------------------------
-            // Four square buttons in a cross, below the EDIT chip (which lives in
-            // the top-left corner).
-            float dpadCX = SafeLeft + pad + buttonD * 1.55f;
-            float dpadCY = SafeTop + pad + buttonD * 2.75f;
-            float dpadStep = buttonD * 1.12f;
-            AddButton("dup", "\u2191", dpadCX, dpadCY - dpadStep, buttonD, buttonD);
-            AddButton("ddown", "\u2193", dpadCX, dpadCY + dpadStep, buttonD, buttonD);
-            AddButton("dleft", "\u2190", dpadCX - dpadStep, dpadCY, buttonD, buttonD);
-            AddButton("dright", "\u2192", dpadCX + dpadStep, dpadCY, buttonD, buttonD);
-
             // --- ABXY, lower right ------------------------------------------
-            // Where the right stick used to be: under the resting thumb, which is
-            // what made the old upper-right placement awkward to reach. The
-            // diamond is anchored to the bottom-right corner with A (jump, the
-            // most-pressed) nearest the thumb. Colours follow Xbox convention so
-            // the cluster matches the glyphs the game draws.
+            // Under the resting thumb. The diamond is anchored to the bottom-right
+            // corner with A (jump, the most-pressed) nearest it. Colours follow
+            // Xbox convention so the cluster matches the glyphs the game draws.
             float step = buttonD * 1.12f;
             float diamondCX = SafeRight - pad - buttonD * 0.5f - step;
             float diamondCY = SafeBottom - pad - buttonD * 0.5f - step;
@@ -455,10 +441,6 @@ namespace DuckGame.Android
                 case "y": return _faceY;
                 case "lb":
                 case "rb": return _faceShoulder;
-                case "dup":
-                case "ddown":
-                case "dleft":
-                case "dright": return _faceDpad;
                 case "start":
                 case "back": return _faceMenu;
                 default: return null;
@@ -810,11 +792,6 @@ namespace DuckGame.Android
                 case "y": return "Y";
                 case "lb": return "LB";
                 case "rb": return "RB";
-                // Arrows rather than words: they read at any size and language.
-                case "dup": return "\u2191";
-                case "ddown": return "\u2193";
-                case "dleft": return "\u2190";
-                case "dright": return "\u2192";
                 // start and back are vector glyphs; see DrawButtonFace.
                 default: return string.Empty;
             }
@@ -1185,10 +1162,6 @@ namespace DuckGame.Android
                 case "rb": return PadButton.RightShoulder;
                 case "start": return PadButton.Start;
                 case "back": return PadButton.Back;
-                case "dup": return PadButton.DPadUp;
-                case "ddown": return PadButton.DPadDown;
-                case "dleft": return PadButton.DPadLeft;
-                case "dright": return PadButton.DPadRight;
                 default: return 0;
             }
         }

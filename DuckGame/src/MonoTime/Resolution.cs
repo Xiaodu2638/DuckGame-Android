@@ -274,10 +274,18 @@ namespace DuckGame
                 panelH = panelMode != null ? panelMode.Height : 1080;
             }
             Vec2 panel = new Vec2(panelW, panelH);
-            RegisterDisplaySize(ScreenMode.Fullscreen, new Resolution { dimensions = panel }, false);
-            RegisterDisplaySize(ScreenMode.Borderless, new Resolution { dimensions = panel }, false);
-            RegisterDisplaySize(ScreenMode.Windowed, new Resolution { dimensions = panel }, false, true);
+            // Marked default in all three modes: GetDefault() falls back to
+            // Last() otherwise, and with a single entry that happens to work, but
+            // isDefault is what RestoreDefaults() and the resolution menu read to
+            // decide which entry to show as current.
+            Resolution panelFull = RegisterDisplaySize(ScreenMode.Fullscreen, new Resolution { dimensions = panel }, false);
+            Resolution panelBorderless = RegisterDisplaySize(ScreenMode.Borderless, new Resolution { dimensions = panel }, false);
+            Resolution panelWindowed = RegisterDisplaySize(ScreenMode.Windowed, new Resolution { dimensions = panel }, false, true);
+            if (panelFull != null) panelFull.isDefault = true;
+            if (panelBorderless != null) panelBorderless.isDefault = true;
+            if (panelWindowed != null) panelWindowed.isDefault = true;
             SortDisplaySizes();
+            RestoreDefaults();
             DevConsole.Log(DCSection.General, "Android surface registered as " + panelW + "x" + panelH);
 #else
             DevConsole.Log(DCSection.General, "Enumerating display modes (" + GraphicsAdapter.DefaultAdapter.SupportedDisplayModes.Count().ToString() + " found...)");
@@ -503,6 +511,17 @@ namespace DuckGame
             List<Resolution> resolutionList = null;
             if (!supportedDisplaySizes.TryGetValue(pMode, out resolutionList))
                 supportedDisplaySizes[pMode] = resolutionList = new List<Resolution>();
+#if ANDROID
+            // The bounds checks below compare against
+            // GraphicsAdapter.CurrentDisplayMode, which on Android is SDL's
+            // virtual desktop mode (800x480 on the reporter's device) rather than
+            // the panel. The real surface is larger than that, so every honest
+            // size was rejected here and the list stayed empty -- which is why
+            // the resolution menu kept showing 800x480. There is nothing to
+            // reject on Android: the surface is the only mode.
+            if (pMode == ScreenMode.Windowed)
+                pForce = true;
+#else
             if (pResolution.x > GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width || pResolution.y > GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height)
             {
                 DevConsole.Log("Invalid resolution (" + pResolution.ToString() + "): Larger than adapter (" + GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width.ToString() + "x" + GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height.ToString() + ")");
@@ -513,6 +532,7 @@ namespace DuckGame
                 DevConsole.Log("Invalid resolution (" + pResolution.ToString() + "): Windowed resolution must not equal adapter size (" + GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Width.ToString() + "x" + GraphicsAdapter.DefaultAdapter.CurrentDisplayMode.Height.ToString() + ")");
                 return null;
             }
+#endif
             Resolution resolution = resolutionList.FirstOrDefault(x => x.x == pResolution.x && x.y == pResolution.y);
             if (resolution == null)
                 resolutionList.Add(pResolution);

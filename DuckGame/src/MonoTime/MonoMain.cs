@@ -562,11 +562,23 @@ namespace DuckGame
                 num1 = 1920;
             // I'm not messing with this
             float num2 = _adapterH / (float)_adapterW;
+#if ANDROID
+            // This clamp exists for desktop aspect ratios narrower than the game
+            // will letterbox. On Android the surface is whatever the panel is, and
+            // rewriting _adapterH here made it disagree with the real surface
+            // (2640x1216 became 2640x1485), which then fed the resolution bounds
+            // checks a height the panel does not have. The game is sized from
+            // _adapterW/_adapterH, so leave the real numbers alone; the renderer
+            // already letterboxes the 16:9 world into whatever aspect it is given.
+            if (num2 <= 0f)
+                num2 = 9f / 16f;
+#else
             if (num2 < 0.56f)
             {
                 num2 = 9f / 16f;
                 _adapterH = (int)(_adapterW * num2);
             }
+#endif
             int num3 = (int)(num2 * num1);
             if (num3 > 1200)
                 num3 = 1200;

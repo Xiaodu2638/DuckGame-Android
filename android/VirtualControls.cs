@@ -106,13 +106,10 @@ namespace DuckGame.Android
         private float _dragDX;
         private float _dragDY;
 
-        // One pointer per stick, so both thumbs work at once.
+        // Single analogue stick, so one pointer owns it.
         private int _leftStickPointer = -1;
-        private int _rightStickPointer = -1;
         private float _leftKnobX;
         private float _leftKnobY;
-        private float _rightKnobX;
-        private float _rightKnobY;
 
         private bool _controlsEnabled = true;
 
@@ -349,68 +346,67 @@ namespace DuckGame.Android
             float u = _dp * UiScale;
             float pad = Math.Max(10f * u, SafeWidth * 0.022f);
 
-            float stick = Math.Min(Math.Min(SafeHeight * 0.30f, 128f * u), SafeWidth * 0.20f);
-            float buttonD = Math.Min(Math.Min(SafeHeight * 0.125f, 52f * u), SafeWidth * 0.088f);
+            float stick = Math.Min(Math.Min(SafeHeight * 0.34f, 140f * u), SafeWidth * 0.22f);
+            float buttonD = Math.Min(Math.Min(SafeHeight * 0.145f, 60f * u), SafeWidth * 0.10f);
             float stickR = stick / 2f;
 
-            // --- sticks, bottom row -----------------------------------------
+            // --- left stick, bottom left ------------------------------------
             float stickCY = SafeBottom - pad - stickR;
             AddStick("lstick", "L STICK",
-                SafeLeft + pad + stickR + buttonD * 0.35f,
-                stickCY,
-                stick);
-            AddStick("rstick", "R STICK",
-                SafeRight - pad - stickR - buttonD * 0.35f,
+                SafeLeft + pad + stickR,
                 stickCY,
                 stick);
 
             // --- D-pad, upper left ------------------------------------------
-            // Four separate square-ish buttons in a cross, like the picture. The
-            // whole cross starts below the EDIT toolbar so the toolbar cannot
-            // shadow the up button, and steps in from the edge so the left button
-            // does not sit under the left thumb's stick travel.
+            // Four square buttons in a cross, below the EDIT chip (which lives in
+            // the top-left corner).
             float dpadCX = SafeLeft + pad + buttonD * 1.55f;
-            float dpadCY = SafeTop + pad + buttonD * 2.35f;
+            float dpadCY = SafeTop + pad + buttonD * 2.75f;
             float dpadStep = buttonD * 1.12f;
             AddButton("dup", "\u2191", dpadCX, dpadCY - dpadStep, buttonD, buttonD);
             AddButton("ddown", "\u2193", dpadCX, dpadCY + dpadStep, buttonD, buttonD);
             AddButton("dleft", "\u2190", dpadCX - dpadStep, dpadCY, buttonD, buttonD);
             AddButton("dright", "\u2192", dpadCX + dpadStep, dpadCY, buttonD, buttonD);
 
-            // --- ABXY, upper right ------------------------------------------
-            // Coloured per Xbox convention (A green, B red, X blue, Y orange) so
-            // the on-screen cluster reads the same as the glyphs the game draws.
-            float diamondCX = SafeRight - pad - buttonD * 1.55f;
-            float diamondCY = SafeTop + pad + buttonD * 2.35f;
+            // --- ABXY, lower right ------------------------------------------
+            // Where the right stick used to be: under the resting thumb, which is
+            // what made the old upper-right placement awkward to reach. The
+            // diamond is anchored to the bottom-right corner with A (jump, the
+            // most-pressed) nearest the thumb. Colours follow Xbox convention so
+            // the cluster matches the glyphs the game draws.
             float step = buttonD * 1.12f;
+            float diamondCX = SafeRight - pad - buttonD * 0.5f - step;
+            float diamondCY = SafeBottom - pad - buttonD * 0.5f - step;
             AddButton("a", "A", diamondCX, diamondCY + step, buttonD, buttonD);
             AddButton("b", "B", diamondCX + step, diamondCY, buttonD, buttonD);
             AddButton("x", "X", diamondCX - step, diamondCY, buttonD, buttonD);
             AddButton("y", "Y", diamondCX, diamondCY - step, buttonD, buttonD);
 
-            // --- LB / RB, outboard and above the sticks ---------------------
-            // In the reference these sit at the outer edge, clear of the sticks,
-            // roughly level with the top of each stick. Placed on the stick's axis
-            // they overlapped it heavily (centres ~168px apart against ~253px of
-            // radii), so they are lifted above the stick's hit circle instead.
-            float shoulderD = buttonD * 0.94f;
-            float shoulderCY = stickCY - stickR - pad * 0.55f - shoulderD / 2f;
-            AddButton("lb", "LB", SafeLeft + pad + shoulderD / 2f, shoulderCY,
-                shoulderD, shoulderD);
-            AddButton("rb", "RB", SafeRight - pad - shoulderD / 2f, shoulderCY,
-                shoulderD, shoulderD);
+            // --- LB / RB, above the diamond ---------------------------------
+            // The index-finger buttons, stacked above Y and B so they clear the
+            // face cluster entirely.
+            float shoulderW = buttonD * 1.30f;
+            float shoulderH = buttonD * 0.82f;
+            float shoulderY = diamondCY - step - buttonD * 0.5f - pad * 0.45f - shoulderH / 2f;
+            AddButton("lb", "LB", diamondCX - step * 0.5f, shoulderY, shoulderW, shoulderH);
+            AddButton("rb", "RB", diamondCX + step * 0.5f, shoulderY, shoulderW, shoulderH);
 
-            // --- START / BACK, top centre -----------------------------------
-            // Not in the reference picture, but the game needs both: START opens
-            // the pause menu and is what joins a lobby slot, BACK opens the second
-            // menu (PLAY ONLINE). Parked in the dead space at the top centre,
-            // between the D-pad and the face cluster, where nothing else reaches.
-            float menuD = buttonD * 0.80f;
-            float menuY = SafeTop + pad + menuD / 2f;
-            AddButton("start", "START", (SafeLeft + SafeRight) / 2f - menuD * 0.62f, menuY,
-                menuD * 1.5f, menuD);
-            AddButton("back", "BACK", (SafeLeft + SafeRight) / 2f + menuD * 0.62f, menuY,
-                menuD * 1.5f, menuD);
+            // --- START / BACK, upper right corner ---------------------------
+            // Laid out from the right edge with a real gap between them: the
+            // previous pair overlapped because their centres were closer together
+            // than one button was wide. START opens the pause menu and joins a
+            // lobby slot; BACK opens the second menu.
+            float menuW = buttonD * 1.05f;
+            float menuH = buttonD * 0.72f;
+            float menuY = SafeTop + pad + menuH / 2f;
+            // A full button-width gap, not a few pixels: these two are a few
+            // millimetres apart on glass and START is destructive (it opens the
+            // pause menu mid-match), so mis-taps are expensive.
+            float menuGap = menuW * 0.42f;
+            float backCX = SafeRight - pad - menuW / 2f;
+            float startCX = backCX - menuW - menuGap;
+            AddButton("start", "START", startCX, menuY, menuW, menuH);
+            AddButton("back", "BACK", backCX, menuY, menuW, menuH);
         }
 
         /// <summary>A filled button colour that stays readable over the scene.</summary>
@@ -526,15 +522,13 @@ namespace DuckGame.Android
 
         private void UpdateToolbarLayout()
         {
-            // The toolbar sits in the free strip along the top edge, between the
-            // D-pad and the face cluster: the D-pad now occupies the upper left
-            // and ABXY the upper right, so a toolbar pinned to the left corner
-            // would land on top of the up arrow. START and BACK share this strip
-            // on the centre line, so the toolbar is pushed below them.
+            // The EDIT chip is back in the top-left corner. The D-pad moved down
+            // to make room for it, which is why the up arrow starts well below
+            // this strip.
             float margin = 12f * _dp;
-            float top = margin + 35f * _dp + 44f * _dp;
+            float top = margin + 12f * _dp;
             float cx = (SafeLeft + SafeRight) / 2f;
-            _editRect = new RectF(cx - 32f * _dp, top, cx + 32f * _dp, top + 32f * _dp);
+            _editRect = new RectF(SafeLeft + margin, top, SafeLeft + margin + 64f * _dp, top + 32f * _dp);
             _minusRect = new RectF(cx - 136f * _dp, top, cx - 96f * _dp, top + 32f * _dp);
             _plusRect = new RectF(cx - 88f * _dp, top, cx - 48f * _dp, top + 32f * _dp);
             _resetRect = new RectF(cx - 40f * _dp, top, cx + 40f * _dp, top + 32f * _dp);
@@ -577,8 +571,6 @@ namespace DuckGame.Android
             }
             _leftKnobX = ControlById("lstick")?.CX ?? 0f;
             _leftKnobY = ControlById("lstick")?.CY ?? 0f;
-            _rightKnobX = ControlById("rstick")?.CX ?? 0f;
-            _rightKnobY = ControlById("rstick")?.CY ?? 0f;
         }
 
         private Control ControlById(string id)
@@ -655,14 +647,13 @@ namespace DuckGame.Android
                     _stickRing);
             }
 
-            bool left = control.Id == "lstick";
-            int pointer = left ? _leftStickPointer : _rightStickPointer;
+            // One stick only, so the knob tracks the single pointer that can own it.
             float knobX = control.CX;
             float knobY = control.CY;
-            if (!_editMode && pointer >= 0)
+            if (!_editMode && _leftStickPointer >= 0)
             {
-                knobX = left ? _leftKnobX : _rightKnobX;
-                knobY = left ? _leftKnobY : _rightKnobY;
+                knobX = _leftKnobX;
+                knobY = _leftKnobY;
             }
             canvas.DrawCircle(knobX, knobY, radius * 0.40f, _stickKnob);
 
@@ -852,14 +843,6 @@ namespace DuckGame.Android
                 return true;
             }
 
-            Control rightStick = ControlById("rstick");
-            if (rightStick != null && _rightStickPointer < 0 && Hits(rightStick, x, y))
-            {
-                _rightStickPointer = pointerId;
-                UpdateStick(rightStick, x, y);
-                return true;
-            }
-
             foreach (Control control in _controls)
             {
                 if (!control.Stick && Hits(control, x, y))
@@ -935,10 +918,6 @@ namespace DuckGame.Android
             {
                 UpdateStick(ControlById("lstick"), x, y);
             }
-            else if (pointerId == _rightStickPointer)
-            {
-                UpdateStick(ControlById("rstick"), x, y);
-            }
         }
 
         private void HandleUp(int pointerId)
@@ -956,15 +935,7 @@ namespace DuckGame.Android
             if (pointerId == _leftStickPointer)
             {
                 _leftStickPointer = -1;
-                // Only the released stick is zeroed; a thumb still holding the
-                // other one keeps its axis.
                 TouchGamepad.SetStick(true, Vec2.Zero);
-                Invalidate();
-            }
-            if (pointerId == _rightStickPointer)
-            {
-                _rightStickPointer = -1;
-                TouchGamepad.SetStick(false, Vec2.Zero);
                 Invalidate();
             }
             if (_buttonPointers.TryGetValue(pointerId, out Control control))
@@ -979,13 +950,12 @@ namespace DuckGame.Android
         private void ReleaseAll()
         {
             _leftStickPointer = -1;
-            _rightStickPointer = -1;
             _dragging = null;
             _dragPointer = -1;
             _buttonPointers.Clear();
             _pressed.Clear();
-            // One call clears buttons, both sticks and both triggers, so a
-            // half-released state cannot survive a pause or a hidden overlay.
+            // One call clears every button and axis, so a half-released state
+            // cannot survive a pause or a hidden overlay.
             TouchGamepad.ReleaseAll();
             Invalidate();
         }
@@ -1037,17 +1007,8 @@ namespace DuckGame.Android
                 dy = dy / length * radius;
             }
 
-            bool left = control.Id == "lstick";
-            if (left)
-            {
-                _leftKnobX = control.CX + dx;
-                _leftKnobY = control.CY + dy;
-            }
-            else
-            {
-                _rightKnobX = control.CX + dx;
-                _rightKnobY = control.CY + dy;
-            }
+            _leftKnobX = control.CX + dx;
+            _leftKnobY = control.CY + dy;
             Invalidate();
 
             // Normalised to -1..1. The negation is required: touch coordinates
@@ -1062,14 +1023,7 @@ namespace DuckGame.Android
                 vector = Vec2.Zero;
             }
 
-            if (left)
-            {
-                TouchGamepad.SetStick(true, vector);
-            }
-            else
-            {
-                TouchGamepad.SetStick(false, vector);
-            }
+            TouchGamepad.SetStick(true, vector);
         }
 
         private bool Hits(Control control, float x, float y)

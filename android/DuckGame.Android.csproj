@@ -7,8 +7,8 @@
     <ApplicationId>com.duckgame.rebuilt</ApplicationId>
     <AssemblyVersion>1.1.8175.33388</AssemblyVersion>
     <ApplicationTitle>Duck Game Rebuilt</ApplicationTitle>
-    <ApplicationVersion>31</ApplicationVersion>
-    <ApplicationDisplayVersion>1.4.8.5-android.31</ApplicationDisplayVersion>
+    <ApplicationVersion>32</ApplicationVersion>
+    <ApplicationDisplayVersion>1.4.8.5-android.32</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>35</SupportedOSPlatformVersion>
     <!-- SDK/JDK locations come from the environment: set ANDROID_HOME,
          ANDROID_NDK_HOME and JAVA_HOME, or pass -p: on the command line. -->

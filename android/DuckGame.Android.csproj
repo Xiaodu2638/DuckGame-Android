@@ -7,8 +7,8 @@
     <ApplicationId>com.duckgame.rebuilt</ApplicationId>
     <AssemblyVersion>1.1.8175.33388</AssemblyVersion>
     <ApplicationTitle>Duck Game Rebuilt</ApplicationTitle>
-    <ApplicationVersion>29</ApplicationVersion>
-    <ApplicationDisplayVersion>1.4.8.5-android.29</ApplicationDisplayVersion>
+    <ApplicationVersion>30</ApplicationVersion>
+    <ApplicationDisplayVersion>1.4.8.5-android.30</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>35</SupportedOSPlatformVersion>
     <!-- SDK/JDK locations come from the environment: set ANDROID_HOME,
          ANDROID_NDK_HOME and JAVA_HOME, or pass -p: on the command line. -->
@@ -16,7 +16,9 @@
     <AndroidNdkDirectory Condition="'$(AndroidNdkDirectory)' == ''">$(ANDROID_NDK_HOME)</AndroidNdkDirectory>
     <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == ''">$(JAVA_HOME)</JavaSdkDirectory>
     <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
-    <AndroidSupportedAbis>arm64-v8a;x86_64</AndroidSupportedAbis>
+    <!-- AndroidSupportedAbis used to be set here to arm64-v8a;x86_64. It is no
+         longer supported (XA0036) and RuntimeIdentifiers above expresses the
+         same thing, so it was removed rather than kept as a duplicate. -->
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
     <RunAOTCompilation>false</RunAOTCompilation>
@@ -60,8 +62,9 @@
       (Note: XML comments cannot contain a double hyphen, hence the phrasing.)
     -->
     <NoWarn>$(NoWarn);CS0618;CS0649;CS0169;CS0414;CS0219;CS0162;CS0067;CS0108;CS0114;CS0168;CS1998;CS8509;CS8600;CS8602;CS8604;CS8625;SYSLIB0011;CA1416;CA2022;XA4211;XA4301;XA5300;CS8632;CS0642;CS0660;CS0661;CS8073;CS8500;CS8524;CS1572;CS1574;CS1587;CS1711;CS1717;CS0419;CS0109;CS0472;IL3000;SYSLIB0006;SYSLIB0014;SYSLIB0022;SYSLIB0032;SYSLIB0037;SYSLIB0051;CA2200</NoWarn>
-    <BaseIntermediateOutputPath>obj\Android\</BaseIntermediateOutputPath>
-    <BaseOutputPath>bin\Android\</BaseOutputPath>
+    <!-- obj/bin paths live in Directory.Build.props: BaseIntermediateOutputPath
+         must be set before Microsoft.Common.props is imported or MSBuild warns
+         MSB3539. Setting it here was too late. -->
     <AndroidUseAssemblyStore>false</AndroidUseAssemblyStore>
     <AndroidUseSharedRuntime>false</AndroidUseSharedRuntime>
     <AndroidLinkMode>None</AndroidLinkMode>

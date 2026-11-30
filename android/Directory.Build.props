@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    BaseIntermediateOutputPath has to be set before Microsoft.Common.props is
+    imported, otherwise MSBuild raises MSB3539 ("modified after it was used")
+    and NuGet may write to a different obj path than the compiler reads.
+
+    Setting it in the .csproj is too late: the SDK's imports have already run by
+    the time the first PropertyGroup is evaluated. Directory.Build.props is the
+    only place early enough, and it still resolves relative to the project, so
+    the outputs stay under android/obj/Android and android/bin/Android exactly as
+    before (the CI workflow locates the APK with `find android/bin`, so this path
+    must not move).
+  -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj\Android\</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin\Android\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

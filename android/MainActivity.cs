@@ -475,42 +475,25 @@ namespace DuckGame.Android
                 // view only refines it once it actually has a size.
                 int surfaceWidth = 0;
                 int surfaceHeight = 0;
-                // Modern path first. getRealMetrics is deprecated from API 30
-                // and some OEM builds report 0 through it; WindowMetrics is the
-                // supported replacement and returns the panel bounds the window
-                // currently occupies. Guarded because the project still has to
-                // compile against older reference assemblies in the SDK.
-                if ((int)Build.VERSION.SdkInt >= 30)
+                // GetRealMetrics is deprecated from API 30 but still returns the
+                // panel for this activity and is what the device report was
+                // captured with. WindowMetrics would be the supported call, but
+                // this binding exposes it on the concrete WindowManager only and
+                // the interface used here (IWindowManager) has no such member,
+                // so using it broke the build. The fallbacks below cover the
+                // case where it reports nothing.
+                try
                 {
-                    try
+                    DisplayMetrics real = new DisplayMetrics();
+                    WindowManager?.DefaultDisplay?.GetRealMetrics(real);
+                    if (real.WidthPixels > 0 && real.HeightPixels > 0)
                     {
-                        Android.Graphics.Rect bounds =
-                            WindowManager.GetCurrentWindowMetrics().Bounds;
-                        if (bounds.Width() > 0 && bounds.Height() > 0)
-                        {
-                            surfaceWidth = bounds.Width();
-                            surfaceHeight = bounds.Height();
-                        }
-                    }
-                    catch
-                    {
+                        surfaceWidth = real.WidthPixels;
+                        surfaceHeight = real.HeightPixels;
                     }
                 }
-                if (surfaceWidth <= 0 || surfaceHeight <= 0)
+                catch
                 {
-                    try
-                    {
-                        DisplayMetrics real = new DisplayMetrics();
-                        WindowManager?.DefaultDisplay?.GetRealMetrics(real);
-                        if (real.WidthPixels > 0 && real.HeightPixels > 0)
-                        {
-                            surfaceWidth = real.WidthPixels;
-                            surfaceHeight = real.HeightPixels;
-                        }
-                    }
-                    catch
-                    {
-                    }
                 }
                 if (surfaceWidth <= 0 || surfaceHeight <= 0)
                 {

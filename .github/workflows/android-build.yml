@@ -9,6 +9,14 @@ on:
     paths:
       - 'android/**'
       - '!android/**/*.md'
+      # The APK compiles the shared game sources through globs in the csproj
+      # (..\DuckGame\src\**, AddedContent, Recorderator, Steam\src), so a change
+      # there can break the Android build. Leaving this out meant such commits
+      # never got built, and a broken one could sit on main unnoticed.
+      - 'DuckGame/**'
+      - '!DuckGame/**/*.md'
+      - 'Steam/**'
+      - '!Steam/**/*.md'
       - 'patches/**'
       - 'scripts/**'
       - 'deps/**'

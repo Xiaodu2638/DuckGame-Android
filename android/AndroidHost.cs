@@ -216,14 +216,12 @@ namespace DuckGame.Android
 
         // --------------------------------------------------------------- actions
 
-        public static void CheckForUpdates()
-        {
-            Activity activity = Current;
-            if (activity != null)
-            {
-                UpdateChecker.Check(activity, true);
-            }
-        }
+        // CheckForUpdates() is gone with the menu entry that called it. CI signs
+        // each build with a fresh debug keystore, so an APK fetched over the air
+        // fails to install over the existing app with INSTALL_FAILED_UPDATE_
+        // INCOMPATIBLE -- the button could only offer an update that cannot
+        // install. UpdateChecker.cs stays on disk (now unreferenced) so the
+        // feature can be reattached once releases share one keystore.
 
         public static void BeginEditLayout()
         {

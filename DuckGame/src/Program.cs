@@ -1556,8 +1556,12 @@ namespace DuckGame
         public static bool CheckForNewVersion()
         {
 #if ANDROID
-            // Do not block the loading screen on an unauthenticated GitHub
-            // request; Android updates are handled by the APK installer.
+            // Update checking is deliberately absent on Android. CI signs every
+            // build with a fresh debug keystore, so an APK downloaded by the app
+            // cannot be installed over the running one
+            // (INSTALL_FAILED_UPDATE_INCOMPATIBLE); announcing an update would
+            // promise something the installer rejects. This returns before the
+            // GitHub request, so Android never starts that HTTP call at boot.
             return false;
 #else
             try

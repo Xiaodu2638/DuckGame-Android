@@ -164,11 +164,18 @@ namespace DuckGame
                 }
                 else
                 {
+#if !ANDROID
+                    // Desktop only. On Android CheckForNewVersion() is a
+                    // compile-time false and the in-app updater was removed, so
+                    // the call is not compiled in at all -- the branches below
+                    // are the same on both platforms.
                     if (Program.CheckForNewVersion() && !IgnoreDGRUpdates)
                     {
                         Level.current = new TitleScreen();
                     }
-                    else if (startInEditor)
+                    else
+#endif
+                    if (startInEditor)
                     {
                         Level.current = editor;
                     }

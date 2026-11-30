@@ -85,7 +85,7 @@ namespace DuckGame
             });
 
             menu.Add(new UIText(" ", Color.White));
-            menu.Add(new UIText("CONTENT & UPDATES", Colors.DGGreen, UIAlign.Left));
+            menu.Add(new UIText("CONTENT", Colors.DGGreen, UIAlign.Left));
 
             menu.Add(new UIMenuItemToggle("Load Mods",
                 field: new BoolBinding(
@@ -95,12 +95,13 @@ namespace DuckGame
                 dgrDescription = "Loads the Mods/ folder on the next start (REQUIRES RESTART)"
             });
 
-            menu.Add(new UIMenuItem("CHECK FOR UPDATES",
-                new UIMenuActionCallFunction(new UIMenuActionCallFunction.Function(
-                    AndroidHost.CheckForUpdates)))
-            {
-                dgrDescription = "Asks GitHub for a newer APK release and offers the download"
-            });
+            // No "CHECK FOR UPDATES" entry. CI signs every build with a fresh
+            // debug keystore, so an APK downloaded over the air cannot install
+            // over the one already on the device (INSTALL_FAILED_UPDATE_
+            // INCOMPATIBLE) -- the check could only ever announce an update that
+            // then fails to install. Releasing still works by installing the APK
+            // by hand; UpdateChecker.cs is kept so the feature can come back once
+            // releases share one keystore.
 
             menu.Add(new UIText(" ", Color.White));
             menu.Add(new UIMenuItem("BACK", new UIMenuActionOpenMenu(menu, pPrev), backButton: true));

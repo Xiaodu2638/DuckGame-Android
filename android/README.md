@@ -47,7 +47,12 @@ https://github.com/Xiaodu2638/DuckGame-Android
 | `Save To /DuckGameRebuilt` | 用共享存储还是应用私有目录（需重启） |
 | `GRANT STORAGE ACCESS` | 跳到系统“所有文件访问”授权页 |
 | `Load Mods` | 下次启动是否加载 `Mods/`（需重启） |
-| `CHECK FOR UPDATES` | 立刻查一次 GitHub Releases |
+
+> 应用内更新检查已移除。CI 每次构建都会生成一个新的 debug keystore，签出来的
+> APK 无法覆盖安装到已装的应用上（`INSTALL_FAILED_UPDATE_INCOMPATIBLE`），
+> 所以检查到新版本也没有意义。升级请手动安装新的 APK；若签名对不上需要先卸载
+> 旧版（存档在应用私有目录，卸载会一并删除）。`android/UpdateChecker.cs` 保留在
+> 仓库里但没有参与编译，等发布改用固定 keystore 后可以重新接回。
 
 首次启动会弹一次存储授权提示；拒绝也能正常玩，只是用私有目录，之后可以在
 `OPTIONS → ANDROID` 里再开。
@@ -71,6 +76,20 @@ https://github.com/Xiaodu2638/DuckGame-Android
 写进 `AndroidRuntime.SurfaceWidth/Height`，`MonoMain` 用它覆盖 adapter 尺寸，
 `Resolution.Initialize` 在 Android 上只注册这一个真实尺寸（三种模式各一份），
 所以分辨率菜单只有一项、就是当前屏幕。
+
+**后备缓冲也必须写成面板尺寸。** 上面那两处只改了游戏「以为」的尺寸；真正决定
+swap chain 的是 `GraphicsDevice` 创建时的 `PresentationParameters.BackBuffer*`，
+而 Android 分支在 `Resolution.Apply()` 里提前 return，从来没写过它。结果设备一直
+按 FNA 的默认值 800x480 创建，再由 `SurfaceFlinger` 非等比放大到整块
+SurfaceView 上——横向放大 3.3 倍、纵向 2.53 倍，这就是左右拉伸的来源。
+现在 `graphics_PreparingDeviceSettings`、`MonoMain` 构造函数和 `Apply()` 三处都会
+把它钉在面板尺寸上。
+
+**这套逻辑与机型无关，没有写死任何尺寸。** 面板尺寸由宿主任取其一：
+`WindowManager.GetCurrentWindowMetrics()`（API 30+）→ `GetRealMetrics()` →
+`DecorView` → `Resources.DisplayMetrics` → 兜底 1920x1080，最后按长边当宽度
+归一化。16:9 的设备（1920x1080）letterbox 正好铺满；20:9 的手机左右留黑边；
+4:3 的平板上下留黑边。这是 16:9 内容在任何屏幕上的正确行为，不是针对某台机器。
 
 「真实屏幕比例」只有一个来源：`Graphics.worldReferenceWidth/Height`（世界层实际
 画进去的矩形）。相机比例、光照/离屏 target 的尺寸、`Resolution.current` 的记账都
@@ -256,18 +275,17 @@ android-v9
 
 ### 更新流程
 
-1. App 启动时检查（6 小时一次），或点 `CHECK FOR UPDATES`
-2. 发现 `tag 数字 > 本机 versionCode`，弹出更新对话框
-3. 点 `下载` 用系统浏览器打开 APK 地址
-4. 系统安装器让用户确认安装
-5. `跳过此版本` 会记住该版本，不再重复提示
+应用内更新检查已经移除（原因见上文 `CONTENT` 一节）。现在的升级流程是：
 
-Android 不允许侧载应用静默安装，所以最后一步必须由用户点确认。
+1. 从 GitHub Releases 手动下载 `DuckGameRebuilt-Android-<N>-arm64.apk`
+2. `adb install -r` 或点开安装；签名与已装版本一致时直接覆盖
+3. 签名不一致会报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，需先卸载（存档会丢）
 
 ### 签名
 
-自动更新要求新旧 APK 使用同一签名。正式发布前必须换成固定的 release keystore；
-现在还是 debug 证书。换签名会让旧版本无法直接覆盖安装。
+CI 目前用每次都重新生成的 debug keystore，所以**每个版本的签名都不同**，跨版本
+覆盖安装一定会失败。这是应用内更新被移除的直接原因。正式发布前必须换成固定的
+release keystore（例如放进仓库 secrets，CI 里解码复用同一个文件）。
 
 ## 虚拟按键
 

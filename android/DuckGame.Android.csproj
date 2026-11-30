@@ -7,8 +7,8 @@
     <ApplicationId>com.duckgame.rebuilt</ApplicationId>
     <AssemblyVersion>1.1.8175.33388</AssemblyVersion>
     <ApplicationTitle>Duck Game Rebuilt</ApplicationTitle>
-    <ApplicationVersion>25</ApplicationVersion>
-    <ApplicationDisplayVersion>1.4.8.5-android.25</ApplicationDisplayVersion>
+    <ApplicationVersion>26</ApplicationVersion>
+    <ApplicationDisplayVersion>1.4.8.5-android.26</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
     <!-- SDK/JDK locations come from the environment: set ANDROID_HOME,
          ANDROID_NDK_HOME and JAVA_HOME, or pass -p: on the command line. -->
@@ -39,7 +39,11 @@
   <ItemGroup>
     <Compile Include="AndroidHost.cs" />
     <Compile Include="MainActivity.cs" />
-    <Compile Include="UpdateChecker.cs" />
+    <!-- UpdateChecker.cs is intentionally not compiled. CI signs each build with
+         a fresh debug keystore, so an APK the app downloaded cannot install over
+         the running one; the in-app update path was removed rather than left
+         offering something that always fails. The file stays in the tree so the
+         feature can be restored once releases share a keystore. -->
     <Compile Include="VirtualControls.cs" />
     <Compile Include="..\DuckGame\src\**\*.cs" />
     <Compile Include="..\DuckGame\AddedContent\**\*.cs" />

@@ -475,18 +475,42 @@ namespace DuckGame.Android
                 // view only refines it once it actually has a size.
                 int surfaceWidth = 0;
                 int surfaceHeight = 0;
-                try
+                // Modern path first. getRealMetrics is deprecated from API 30
+                // and some OEM builds report 0 through it; WindowMetrics is the
+                // supported replacement and returns the panel bounds the window
+                // currently occupies. Guarded because the project still has to
+                // compile against older reference assemblies in the SDK.
+                if ((int)Build.VERSION.SdkInt >= 30)
                 {
-                    DisplayMetrics real = new DisplayMetrics();
-                    WindowManager?.DefaultDisplay?.GetRealMetrics(real);
-                    if (real.WidthPixels > 0 && real.HeightPixels > 0)
+                    try
                     {
-                        surfaceWidth = real.WidthPixels;
-                        surfaceHeight = real.HeightPixels;
+                        Android.Graphics.Rect bounds =
+                            WindowManager.GetCurrentWindowMetrics().Bounds;
+                        if (bounds.Width() > 0 && bounds.Height() > 0)
+                        {
+                            surfaceWidth = bounds.Width();
+                            surfaceHeight = bounds.Height();
+                        }
+                    }
+                    catch
+                    {
                     }
                 }
-                catch
+                if (surfaceWidth <= 0 || surfaceHeight <= 0)
                 {
+                    try
+                    {
+                        DisplayMetrics real = new DisplayMetrics();
+                        WindowManager?.DefaultDisplay?.GetRealMetrics(real);
+                        if (real.WidthPixels > 0 && real.HeightPixels > 0)
+                        {
+                            surfaceWidth = real.WidthPixels;
+                            surfaceHeight = real.HeightPixels;
+                        }
+                    }
+                    catch
+                    {
+                    }
                 }
                 if (surfaceWidth <= 0 || surfaceHeight <= 0)
                 {
@@ -510,6 +534,17 @@ namespace DuckGame.Android
                         surfaceWidth = metrics.WidthPixels;
                         surfaceHeight = metrics.HeightPixels;
                     }
+                }
+                // Last resort. If every display query above failed the size is
+                // still 0, MonoMain's "SurfaceWidth > 0" guards skip, and the
+                // swap chain silently falls back to FNA's 800x480 -- the exact
+                // stretched state this path exists to avoid. Fall back to a
+                // plain 1080p landscape so a phone is never started at a
+                // resolution no phone has.
+                if (surfaceWidth <= 0 || surfaceHeight <= 0)
+                {
+                    surfaceWidth = 1920;
+                    surfaceHeight = 1080;
                 }
                 // Rotation safety: the game is landscape-only, so the long edge is
                 // the width. GetRealMetrics already reports post-rotation values,
